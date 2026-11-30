@@ -62,7 +62,16 @@ export function TripFinishCard({
         <p>
           {finishedAt
             ? `${formatDate(kstToday(new Date(finishedAt)))}에 마무리한 여행입니다.`
-            : '마무리한 여행입니다.'}
+            : '마무리한 여행입니다.'}{' '}
+          {/* 지역이 없는 방은 칠해지지 않았으므로 지도로 보내지 않는다. */}
+          {hasRegionCode ? (
+            <Link
+              href="/visited"
+              className="text-accent underline-offset-4 hover:underline"
+            >
+              다녀온 곳 지도 보기
+            </Link>
+          ) : null}
         </p>
         {/* 확정된 방은 확정이 곧 «다녀왔다»의 증거라 마무리만 따로 풀 수 없다. */}
         {isHost && !isSettled ? (

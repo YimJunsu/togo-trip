@@ -19,6 +19,7 @@ export function KoreaMapLayer({
   highlightCode,
   linkRegions = false,
   seaHeight = koreaMap.height,
+  regionFill,
 }: {
   highlightCode?: string | null
   /**
@@ -36,6 +37,12 @@ export function KoreaMapLayer({
    * 뜻이 된다. 지도는 눌러 보는 사람이 소수라 그 값이 전부 낭비다.
    */
   linkRegions?: boolean
+  /**
+   * 지형색 대신 지역마다 칠할 클래스(fill·stroke). 다녀온 곳 지도가 단계별 진하기로
+   * 칠할 때 쓴다. 주면 각 path에 data-code가 붙는다 — 지도를 감싼 클라이언트 쪽이
+   * 클릭 한 번을 위로 받아 어느 시군구인지 읽는다(path 250개에 핸들러를 달지 않는다).
+   */
+  regionFill?: (code: string) => string
 }) {
   return (
     <g>
@@ -58,6 +65,21 @@ export function KoreaMapLayer({
       />
 
       {koreaMap.regions.map((region) => {
+        if (regionFill) {
+          return (
+            <path
+              key={region.code}
+              d={region.path}
+              data-code={region.code}
+              className={cn(
+                'transition-[fill] duration-300',
+                regionFill(region.code),
+              )}
+              strokeWidth={1}
+            />
+          )
+        }
+
         const isHit = region.code === highlightCode
         const shapeClass = cn(
           'stroke-surface transition-[fill] duration-300',

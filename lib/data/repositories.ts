@@ -18,6 +18,8 @@ import type {
   UserRequest,
   RequestKind,
   RequestStatus,
+  VisitLevel,
+  VisitMark,
 } from './types'
 import type { SettleTransfer } from '@/lib/settle/settle'
 
@@ -313,4 +315,14 @@ export interface AttractionRepository {
   getRegion(code: string): Promise<RegionSummary | null>
   /** sitemap과 지역 디렉터리용. 적재 완료된 지역만 반환한다. */
   listIngestedRegions(): Promise<RegionSummary[]>
+}
+
+/**
+ * 다녀온 곳 지도에서 손으로 칠한 단계. 회원 본인 것만 다룬다 — Supabase는 RLS가,
+ * mock은 userId로 거른다. 마무리한 여행에서 오는 자동 단계는 이 repo가 모른다.
+ */
+export interface VisitRepository {
+  listMine(userId: string): Promise<VisitMark[]>
+  /** level 0은 칠한 것을 지운다. 코드가 250곳 중 하나인지는 호출부가 본다. */
+  setMark(userId: string, regionCode: string, level: VisitLevel): Promise<void>
 }

@@ -336,3 +336,19 @@ export type UserRequest = {
   createdAt: string
   resolvedAt: string | null
 }
+
+/**
+ * 다녀온 곳 지도의 단계. 4 숙박 · 3 여행 · 2 들름 · 1 지나감 · 0 미방문.
+ * 250개 시군구 × 4 = 1000점 만점. 라벨·설명의 원본은 lib/visits/levels.ts.
+ */
+export type VisitLevel = 0 | 1 | 2 | 3 | 4
+
+/**
+ * 회원이 손으로 칠한 시군구 하나. 0(미방문)은 행이 없는 것이라 1~4만 온다.
+ * 마무리한 여행에서 오는 자동 단계는 여기 없다 — lib/visits/visits.ts가 매번 계산한다.
+ */
+export type VisitMark = {
+  regionCode: string
+  level: Exclude<VisitLevel, 0>
+  updatedAt: string
+}

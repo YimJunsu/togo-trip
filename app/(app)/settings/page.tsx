@@ -71,6 +71,15 @@ export default async function SettingsPage() {
         )}
       </Section>
 
+      <Section title="다녀온 곳 지도">
+        <Link
+          href="/visited"
+          className={actionButtonClass({ tone: 'quiet', className: 'w-full' })}
+        >
+          내 지도 열기
+        </Link>
+      </Section>
+
       <Section title="내가 보낸 요청">
         <MyRequestList requests={requests} />
       </Section>

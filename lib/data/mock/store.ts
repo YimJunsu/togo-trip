@@ -9,6 +9,7 @@ import type {
   Settlement,
   Trip,
   UserRequest,
+  VisitMark,
 } from '../types'
 
 /**
@@ -33,6 +34,9 @@ function seedState() {
     itineraryItems: [] as ItineraryItem[],
     // seed가 없다. 요청은 빈 상태가 기본이고 관리 화면의 빈 상태도 그대로 확인해야 한다.
     requests: [] as UserRequest[],
+    // 사용자별 손으로 칠한 지도. seed가 없다 — 지도는 마무리한 여행의 자동 단계만으로도
+    // 칠해져 보여야 하고, 빈 상태에서 시작하는 흐름도 그대로 확인해야 한다.
+    visitMarks: {} as Record<string, VisitMark[]>,
   }
 }
 

@@ -16,6 +16,8 @@ import { supabaseSettlementRepo } from './supabase/settlementRepo'
 import { mockTravelStyleRepo } from './mock/travelStyleRepo'
 import { mockTripRepo } from './mock/tripRepo'
 import { supabaseTripRepo } from './supabase/tripRepo'
+import { mockVisitRepo } from './mock/visitRepo'
+import { supabaseVisitRepo } from './supabase/visitRepo'
 import type {
   AttractionRepository,
   AuthRepository,
@@ -28,6 +30,7 @@ import type {
   SettlementRepository,
   TravelStyleRepository,
   TripRepository,
+  VisitRepository,
 } from './repositories'
 
 /**
@@ -69,6 +72,10 @@ export const requestRepo: RequestRepository = useSupabase
 export const attractionRepo: AttractionRepository = useSupabase
   ? supabaseAttractionRepo
   : mockAttractionRepo
+export const visitRepo: VisitRepository = useSupabase
+  ? supabaseVisitRepo
+  : mockVisitRepo
+
 export {
   DuplicateEmailError,
   HostCannotLeaveError,

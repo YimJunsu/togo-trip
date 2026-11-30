@@ -406,6 +406,23 @@ create table if not exists public.requests (
 -- 관리 화면은 항상 전체를 최신순으로 읽는다.
 create index if not exists requests_created_idx on public.requests(created_at desc);
 
+-- 9-3) visit_marks ----------------------------------------------------------
+-- 다녀온 곳 지도에서 회원이 손으로 칠한 시군구 단계 (0014, 2026-11-30).
+-- 1 지나감 · 2 들름 · 3 여행 · 4 숙박. 0(미방문)은 행이 없는 것이다.
+--
+-- 마무리한 여행에서 오는 자동 단계는 저장하지 않는다. 화면이 trips(region_code·
+-- finished_at)에서 매번 계산하고(lib/visits/visits.ts) 이 표의 값과 큰 쪽을 쓴다.
+-- 저장하면 마무리 취소·정산 취소·지역 수정마다 같이 고쳐야 하고, 빠지면 안 간 곳이
+-- 칠해진 채 남는다.
+create table if not exists public.visit_marks (
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  -- korea-sigungu.json의 5자리. 250곳 중 하나인지는 앱(lib/visits/actions.ts)이 본다.
+  region_code text not null check (region_code ~ '^[0-9]{5}$'),
+  level       smallint not null check (level between 1 and 4),
+  updated_at  timestamptz not null default now(),
+  primary key (user_id, region_code)
+);
+
 -- expense_participants의 PK는 (expense_id, user_id)라 (trip_id, user_id) →
 -- trip_members FK를 못 커버한다. trip_members를 지울 때마다 이 표를 seq-scan하게 되어
 -- 인덱스를 따로 둔다.
@@ -493,6 +510,7 @@ alter table public.expense_participants enable row level security;
 alter table public.settlements          enable row level security;
 alter table public.itinerary_items      enable row level security;
 alter table public.requests             enable row level security;
+alter table public.visit_marks          enable row level security;
 
 -- trips ---------------------------------------------------------------------
 -- created_by 를 함께 보는 조건은 create_trip이 trips insert와 host 멤버 insert를
@@ -661,6 +679,25 @@ create policy "관리자만 요청 상태 변경" on public.requests
 -- 컬럼 권한으로 상태 둘만 연다.
 revoke update on public.requests from authenticated, anon;
 grant  update (status, resolved_at) on public.requests to authenticated;
+
+-- visit_marks ---------------------------------------------------------------
+-- 본인 것만. 남의 지도를 보는 기능(공유)은 아직 없다 — 생기면 그때 정책을 연다.
+drop   policy if exists "본인 지도만 읽기" on public.visit_marks;
+create policy "본인 지도만 읽기" on public.visit_marks
+  for select using (user_id = auth.uid());
+
+drop   policy if exists "본인 지도만 칠하기" on public.visit_marks;
+create policy "본인 지도만 칠하기" on public.visit_marks
+  for insert with check (user_id = auth.uid() and public.is_onboarded());
+
+drop   policy if exists "본인 지도만 고치기" on public.visit_marks;
+create policy "본인 지도만 고치기" on public.visit_marks
+  for update using (user_id = auth.uid())
+  with check (user_id = auth.uid() and public.is_onboarded());
+
+drop   policy if exists "본인 지도만 지우기" on public.visit_marks;
+create policy "본인 지도만 지우기" on public.visit_marks
+  for delete using (user_id = auth.uid());
 
 -- 12) RPC -------------------------------------------------------------------
 

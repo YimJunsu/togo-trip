@@ -4,6 +4,7 @@ import { HomeMine } from '@/components/dashboard/HomeMine'
 import { HomeRequest } from '@/components/dashboard/HomeRequest'
 import { HomeTiles } from '@/components/dashboard/HomeTiles'
 import { HomeTogether } from '@/components/dashboard/HomeTogether'
+import { HomeVisited } from '@/components/dashboard/HomeVisited'
 import { FAQ_ITEMS, SiteFaq } from '@/components/seo/SiteFaq'
 import { JsonLd, faqGraph } from '@/lib/seo/JsonLd'
 
@@ -17,6 +18,7 @@ export default function HomePage() {
         <HomeTiles />
       </div>
       <HomeTogether />
+      <HomeVisited />
       <HomeMapCard />
       <HomeRequest />
       <SiteFaq />
