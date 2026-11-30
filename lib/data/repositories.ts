@@ -167,6 +167,11 @@ export interface TripRepository {
   /** 방장만. rate는 0 ~ 0.5. 확정된 방이면 TripAlreadySettledError. */
   setDiscountRate(tripId: string, rate: number): Promise<Trip>
   /**
+   * 방장만. 이름·지역·날짜·테마를 고친다. 초대코드·할인율·확정 여부는 건드리지 않는다.
+   * 확정된 방이면 TripAlreadySettledError — DB의 «방장만 여행방 수정» 정책과 같은 규칙이다.
+   */
+  update(tripId: string, input: CreateTripInput): Promise<Trip>
+  /**
    * 한 사람을 방에서 뺀다. 본인이 나가는 경우와 방장이 내보내는 경우가 같은
    * 메서드다 — DB가 하는 일이 같고, 갈리는 건 누가 부를 수 있는가뿐이라
    * 그 판단은 호출부(lib/trips/actions.ts)와 RLS/RPC가 한다.

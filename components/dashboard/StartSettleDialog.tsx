@@ -94,15 +94,27 @@ export function StartSettleDialog({
             <div className="min-w-0 flex-1">
               <p className="font-medium">{nameOf(share.userId)}</p>
               <p className="text-muted text-xs">
-                낸 돈 {formatWon(share.paid)} · 부담 {formatWon(share.owed)}
-                {Math.round(share.adjustment) !== 0
-                  ? share.adjustment < 0
-                    ? ` · 할인 ${formatWon(share.adjustment)}`
-                    : ` · 분담 +${formatWon(share.adjustment)}`
-                  : ''}
+                {/* 금액 중간(숫자와 «원» 사이)에서 줄이 꺾이지 않게 덩어리마다 묶는다. 375px에서 «원»만 다음 줄로 떨어졌다. */}
+                <span className="whitespace-nowrap">
+                  낸 돈 {formatWon(share.paid)}
+                </span>
+                {' · '}
+                <span className="whitespace-nowrap">
+                  부담 {formatWon(share.owed)}
+                </span>
+                {Math.round(share.adjustment) !== 0 ? (
+                  <>
+                    {' · '}
+                    <span className="whitespace-nowrap">
+                      {share.adjustment < 0
+                        ? `할인 ${formatWon(share.adjustment)}`
+                        : `분담 +${formatWon(share.adjustment)}`}
+                    </span>
+                  </>
+                ) : null}
               </p>
             </div>
-            <p className="font-mono text-sm font-semibold">
+            <p className="font-mono text-sm font-semibold whitespace-nowrap">
               {share.net >= 0 ? '받을 ' : '보낼 '}
               {formatWon(Math.abs(share.net))}
             </p>

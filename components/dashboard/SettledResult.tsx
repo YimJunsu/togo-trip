@@ -47,6 +47,10 @@ export function SettledResult({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string>()
+  // 취소는 한 번 눌러 바로 일어나면 안 된다. 친구들이 체크해 둔 «보냄» 표시까지
+  // 지워지는데, 예전엔 버튼 한 번에 확인 없이 사라졌다.
+  const [isConfirming, setIsConfirming] = useState(false)
+  const paidCount = settlements.filter((s) => s.isPaid).length
 
   const nameOf = (id: string) =>
     members.find((m) => m.userId === id)?.displayName ?? '알 수 없음'
@@ -111,7 +115,14 @@ export function SettledResult({
                   ) : null}
                 </p>
                 <p className="text-muted mt-0.5 text-xs">
-                  낸 돈 {formatWon(share.paid)} · 부담 {formatWon(share.owed)}
+                  {/* 금액 중간(숫자와 «원» 사이)에서 줄이 꺾이지 않게 덩어리마다 묶는다. 375px에서 «원»만 다음 줄로 떨어졌다. */}
+                  <span className="whitespace-nowrap">
+                    낸 돈 {formatWon(share.paid)}
+                  </span>
+                  {' · '}
+                  <span className="whitespace-nowrap">
+                    부담 {formatWon(share.owed)}
+                  </span>
                 </p>
                 {Math.round(share.adjustment) !== 0 ? (
                   <p className="text-muted mt-0.5 text-xs">
@@ -151,9 +162,41 @@ export function SettledResult({
 
       {isHost ? (
         <section className="flex flex-col gap-2">
-          <ActionButton tone="quiet" onClick={cancel} disabled={isPending}>
-            정산 취소
-          </ActionButton>
+          {isConfirming ? (
+            <div
+              role="group"
+              aria-label="정산 취소 확인"
+              className="rounded-card border-line bg-surface flex flex-col gap-3 border p-4"
+            >
+              <p className="text-sm leading-relaxed">
+                정산을 취소할까요?{' '}
+                {paidCount > 0
+                  ? `친구들이 표시한 «보냄» ${paidCount}건도 함께 지워집니다.`
+                  : '송금 리스트가 지워집니다.'}
+              </p>
+              <div className="flex gap-2">
+                <ActionButton
+                  tone="ink"
+                  className="flex-1"
+                  onClick={cancel}
+                  disabled={isPending}
+                >
+                  {isPending ? '취소하는 중…' : '정산 취소하기'}
+                </ActionButton>
+                <ActionButton
+                  tone="quiet"
+                  onClick={() => setIsConfirming(false)}
+                  disabled={isPending}
+                >
+                  그만두기
+                </ActionButton>
+              </div>
+            </div>
+          ) : (
+            <ActionButton tone="quiet" onClick={() => setIsConfirming(true)}>
+              정산 취소
+            </ActionButton>
+          )}
           <p className="text-muted text-xs">
             송금 기록이 지워지고 지출을 다시 고칠 수 있게 됩니다.
           </p>

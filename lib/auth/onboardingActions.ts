@@ -5,7 +5,11 @@ import { authRepo } from '@/lib/data'
 import { getPendingUser } from '@/lib/auth/session'
 import { validateOnboarding, type OnboardingErrors } from '@/lib/auth/validate'
 
-export type OnboardingState = { errors: OnboardingErrors }
+export type OnboardingState = {
+  errors: OnboardingErrors
+  /** 오류로 돌아갈 때 다시 채울 값. 가입 폼과 같은 이유다 (AuthFormState.values). */
+  values?: { name: string; agreeTerms: boolean; agreePrivacy: boolean }
+}
 
 function field(formData: FormData, name: string): string {
   const value = formData.get(name)
@@ -34,7 +38,12 @@ export async function submitOnboarding(
 
   // 화면에서 막지만 그 검증은 우회할 수 있어 서버에서 다시 본다.
   const errors = validateOnboarding(fields, new Date())
-  if (Object.keys(errors).length > 0) return { errors }
+  const values = {
+    name: fields.name,
+    agreeTerms: fields.agreeTerms,
+    agreePrivacy: fields.agreePrivacy,
+  }
+  if (Object.keys(errors).length > 0) return { errors, values }
 
   try {
     // 닉네임을 먼저 쓴다. 뒤의 동의 저장이 실패해도 닉네임만 바뀐 상태는 해롭지
@@ -44,7 +53,10 @@ export async function submitOnboarding(
   } catch (error) {
     // 사유를 화면에 그대로 내보내지 않는다. 저장소 오류가 드러날 수 있다.
     console.error('온보딩 저장 실패:', error)
-    return { errors: { birthDate: '저장하지 못했습니다. 다시 시도해 주세요.' } }
+    return {
+      errors: { birthDate: '저장하지 못했습니다. 다시 시도해 주세요.' },
+      values,
+    }
   }
 
   redirect('/')

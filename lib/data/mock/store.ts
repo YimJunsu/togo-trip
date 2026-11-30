@@ -21,15 +21,39 @@ import type {
  * 프로세스 메모리라 서버가 재시작되면 seed로 돌아간다. mock의 한계이고,
  * 실서버 전환(NEXT_PUBLIC_DATA_SOURCE=supabase)이 이걸 해소한다.
  */
-export const store = {
-  trips: [...(tripSeed as Trip[])],
-  members: [...(memberSeed as Member[])],
-  expenses: [...(expenseSeed as Expense[])],
-  settlements: [...(settlementSeed as Settlement[])],
-  // seed가 없다. 일정은 방마다 다르고 빈 상태가 기본이라, 채워 둘 그럴듯한 값이 없다.
-  itineraryItems: [] as ItineraryItem[],
-  // seed가 없다. 요청은 빈 상태가 기본이고 관리 화면의 빈 상태도 그대로 확인해야 한다.
-  requests: [] as UserRequest[],
+function seedState() {
+  return {
+    // seed 객체를 그대로 넣으면 repo가 고친 값(settledAt 등)이 seed 모듈까지 바꿔
+    // 아래 resetMockStore가 고쳐진 값으로 «초기화»한다. 그래서 복사해서 넣는다.
+    trips: structuredClone(tripSeed as Trip[]),
+    members: structuredClone(memberSeed as Member[]),
+    expenses: structuredClone(expenseSeed as Expense[]),
+    settlements: structuredClone(settlementSeed as Settlement[]),
+    // seed가 없다. 일정은 방마다 다르고 빈 상태가 기본이라, 채워 둘 그럴듯한 값이 없다.
+    itineraryItems: [] as ItineraryItem[],
+    // seed가 없다. 요청은 빈 상태가 기본이고 관리 화면의 빈 상태도 그대로 확인해야 한다.
+    requests: [] as UserRequest[],
+  }
+}
+
+/*
+ * globalThis에 붙여 두는 이유: dev 서버는 파일을 고칠 때마다 서버 모듈을 다시
+ * 평가하는데, 그때마다 store가 seed로 새로 만들어져 방금 만든 여행방이 사라졌다.
+ * 더 나쁘게는 다시 평가된 모듈과 그렇지 않은 모듈이 서로 다른 store를 들고 있어,
+ * 여행방을 만든 직후 그 방 페이지가 404로 떨어졌다(서버 액션과 페이지가 다른 사본).
+ * 프로세스에 하나만 두면 둘 다 사라진다.
+ */
+const globalForStore = globalThis as unknown as {
+  __togoMockStore?: ReturnType<typeof seedState>
+}
+
+export const store = (globalForStore.__togoMockStore ??= seedState())
+
+/**
+ * 테스트 모드의 «초기화». 한 흐름을 밟고 나서 서버를 다시 띄우지 않고 seed로 되돌린다.
+ */
+export function resetMockStore(): void {
+  Object.assign(store, seedState())
 }
 
 export function findTrip(tripId: string): Trip | undefined {

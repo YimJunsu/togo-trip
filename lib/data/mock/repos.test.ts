@@ -198,6 +198,44 @@ test('확정된 방의 할인율은 바꿀 수 없다', async () => {
   )
 })
 
+test('확정된 방의 이름·날짜는 바꿀 수 없다', async () => {
+  const trip = await settled()
+  const before = { ...trip }
+  await assert.rejects(
+    () =>
+      mockTripRepo.update(TRIP, {
+        name: '바뀐 이름',
+        region: trip.region,
+        startDate: trip.startDate,
+        endDate: trip.endDate,
+        coverTheme: trip.coverTheme,
+      }),
+    TripAlreadySettledError,
+  )
+  assert.equal(findTrip(TRIP)!.name, before.name)
+})
+
+test('확정 전에는 이름·지역·날짜·테마를 고치고 초대코드는 그대로 둔다', async () => {
+  await reset()
+  const original = { ...findTrip(TRIP)! }
+  try {
+    const updated = await mockTripRepo.update(TRIP, {
+      name: '경주 다시',
+      region: '경북 경주',
+      startDate: '2026-10-24',
+      endDate: '2026-10-25',
+      coverTheme: 'healing',
+    })
+    assert.equal(updated.name, '경주 다시')
+    assert.equal(updated.startDate, '2026-10-24')
+    assert.equal(updated.coverTheme, 'healing')
+    assert.equal(updated.inviteCode, INVITE_CODE)
+    assert.equal(updated.settledAt, null)
+  } finally {
+    Object.assign(findTrip(TRIP)!, original)
+  }
+})
+
 test('확정된 방에는 새로 참여할 수 없다', async () => {
   await settled()
   await assert.rejects(

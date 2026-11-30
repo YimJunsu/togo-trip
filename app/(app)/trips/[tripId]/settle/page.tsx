@@ -8,7 +8,23 @@ import { expenseRepo, settlementRepo, tripRepo } from '@/lib/data'
 import { requireMemberPage } from '@/lib/auth/session'
 import { previewSettlement } from '@/lib/settlements/actions'
 import { transfersMatch, type SettleShare } from '@/lib/settle/settle'
+import { pageMetadata } from '@/lib/seo/metadata'
 import type { PageProps } from '@/lib/types/page'
+
+export async function generateMetadata({
+  params,
+}: PageProps<{ tripId: string }>) {
+  const { tripId } = await params
+  // 방 이름을 제목에 넣지 않는다. 메타데이터는 멤버 확인 전에 만들어져, 남의 방
+  // 주소만 알아도 탭 제목으로 이름이 새어 나간다.
+  return pageMetadata({
+    title: '여행 정산',
+    description:
+      '여행방에서 함께 쓴 돈을 모아 누가 누구에게 얼마를 보낼지 정리합니다.',
+    path: `/trips/${tripId}/settle`,
+    noIndex: true,
+  })
+}
 
 export default async function SettlePage({
   params,
@@ -71,9 +87,13 @@ export default async function SettlePage({
           role="note"
           className="border-line bg-surface rounded-inner text-muted border p-4 text-sm leading-relaxed"
         >
-          정산 계산 규칙이 바뀌어, 아래 «각자 부담할 금액»이 확정 당시와 조금 다를 수
-          있어요. <strong className="text-ink">주고받을 돈은 확정 당시 금액 그대로</strong>
-          입니다. 새 규칙으로 다시 맞추려면 방장이 정산을 취소한 뒤 다시 확정하면 돼요.
+          정산 계산 규칙이 바뀌어, 아래 «각자 부담할 금액»이 확정 당시와 조금
+          다를 수 있어요.{' '}
+          <strong className="text-ink">
+            주고받을 돈은 확정 당시 금액 그대로
+          </strong>
+          입니다. 새 규칙으로 다시 맞추려면 방장이 정산을 취소한 뒤 다시
+          확정하면 돼요.
         </p>
       ) : null}
 

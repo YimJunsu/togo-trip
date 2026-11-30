@@ -5,14 +5,20 @@ import { requireHost, requireUser } from '@/lib/auth/session'
 import {
   InvalidInviteCodeError,
   TripAlreadySettledError,
+  itineraryRepo,
   tripRepo,
 } from '@/lib/data'
-import type { DestinationTheme, Member, Trip } from '@/lib/data/types'
-import { THEME_ORDER } from '@/lib/utils/labels'
+import type { Member, Trip } from '@/lib/data/types'
+import { countItemsOutsideRange, validateTripInput } from '@/lib/trips/validate'
 
 export type TripFormState = {
   errors?: Record<string, string>
   message?: string
+  /**
+   * 검증에 걸렸을 때 사용자가 넣은 값. React 19는 폼 액션이 끝나면 폼을 리셋해
+   * 이게 없으면 날짜 하나 빠뜨렸다고 이름·지역까지 지워졌다.
+   */
+  values?: Record<string, string>
 }
 
 export type JoinFormState = { message?: string; trip?: Trip }
@@ -22,42 +28,70 @@ function field(formData: FormData, key: string): string {
   return typeof value === 'string' ? value : ''
 }
 
+function readTripForm(formData: FormData) {
+  return validateTripInput({
+    name: field(formData, 'name'),
+    region: field(formData, 'region'),
+    startDate: field(formData, 'startDate'),
+    endDate: field(formData, 'endDate'),
+    coverTheme: field(formData, 'coverTheme'),
+  })
+}
+
 export async function createTripAction(
   _prev: TripFormState,
   formData: FormData,
 ): Promise<TripFormState> {
   const user = await requireUser()
 
-  const name = field(formData, 'name').trim()
-  const region = field(formData, 'region').trim()
-  const startDate = field(formData, 'startDate')
-  const endDate = field(formData, 'endDate')
-  const rawTheme = field(formData, 'coverTheme')
-  // formData는 사용자가 임의로 조작할 수 있다 — THEME_ORDER에 없는 값이면 'sea'로 되돌린다.
-  const coverTheme: DestinationTheme = (
-    THEME_ORDER as readonly string[]
-  ).includes(rawTheme)
-    ? (rawTheme as DestinationTheme)
-    : 'sea'
+  const { values, errors } = readTripForm(formData)
+  if (Object.keys(errors).length > 0) return { errors, values }
 
-  const errors: Record<string, string> = {}
-  if (!name) errors.name = '이름은 있어야 합니다.'
-  if (!region) errors.region = '어디로 가는지는 정해야 합니다.'
-  if (!startDate) errors.startDate = '출발일을 고르세요.'
-  if (!endDate) errors.endDate = '돌아오는 날을 고르세요.'
-  if (startDate && endDate && endDate < startDate) {
-    errors.endDate = '돌아오는 날이 출발일보다 빠릅니다.'
-  }
-  if (Object.keys(errors).length > 0) return { errors }
-
-  const trip = await tripRepo.create(user.id, user.name, {
-    name,
-    region,
-    startDate,
-    endDate,
-    coverTheme,
-  })
+  const trip = await tripRepo.create(user.id, user.name, values)
   redirect(`/trips/${trip.id}`)
+}
+
+/**
+ * 여행 정보 고치기. 방장만, 확정 전에만 (DB 정책과 같은 규칙).
+ * useActionState에 tripId를 bind해서 쓴다 — 폼 hidden 값으로 받으면 다른 방 id로
+ * 바꿔 보낼 수 있고, 그래도 requireHost가 막지만 경계를 하나 덜 믿게 된다.
+ */
+export async function updateTripAction(
+  tripId: string,
+  _prev: TripFormState,
+  formData: FormData,
+): Promise<TripFormState> {
+  await requireHost(tripId)
+
+  const { values, errors } = readTripForm(formData)
+  if (Object.keys(errors).length > 0) return { errors, values }
+
+  // 일정 탭은 기간 안의 날만 그린다. 기간을 줄여 일정이 밖으로 밀려나면 지워지지도
+  // 않은 채 화면에서만 사라진다 — 먼저 옮기거나 지우라고 돌려보낸다.
+  const items = await itineraryRepo.listByTrip(tripId)
+  const outside = countItemsOutsideRange(
+    items.map((item) => item.day),
+    values.startDate,
+    values.endDate,
+  )
+  if (outside > 0) {
+    return {
+      values,
+      errors: {
+        endDate: `새 기간 밖에 일정 ${outside}개가 있습니다. 일정 탭에서 먼저 지워 주세요.`,
+      },
+    }
+  }
+
+  try {
+    await tripRepo.update(tripId, values)
+  } catch (error) {
+    if (error instanceof TripAlreadySettledError) {
+      return { values, message: '정산이 확정된 방은 고칠 수 없습니다.' }
+    }
+    throw error
+  }
+  redirect(`/trips/${tripId}`)
 }
 
 /**

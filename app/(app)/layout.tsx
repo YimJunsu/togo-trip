@@ -6,6 +6,8 @@ import { InstallPrompt } from '@/components/layout/InstallPrompt'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { SiteNav } from '@/components/layout/SiteNav'
 import { NoticeProvider } from '@/components/ui/Notice'
+import { TestModeBar } from '@/components/dev/TestModeBar'
+import { isTestMode } from '@/lib/testMode'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -62,6 +64,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           맞지 않으면(데스크톱·이미 추가함·닫은 적 있음) 아무것도 그리지 않는다.
         */}
         <InstallPrompt />
+
+        {/* 로컬 mock 전용. 운영 빌드에서는 조건이 상수 false라 번들에서 빠진다. */}
+        {isTestMode && <TestModeBar />}
       </NoticeProvider>
     </SessionProvider>
   )

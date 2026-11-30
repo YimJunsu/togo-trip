@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { PlusIcon } from '@phosphor-icons/react'
@@ -164,9 +165,25 @@ export function SettlePanel({
             </h2>
             <p className="text-muted mt-1 text-sm leading-relaxed">
               운전자 할인을 확인한 뒤 예상 송금액을 먼저 살펴보세요. 확정 전까지
-              지출을 수정할 수 있어요.
+              지출을 더하거나 지울 수 있어요.
             </p>
           </div>
+          {/*
+            운전자가 없으면 할인율을 골라도 아무 일도 일어나지 않는다. 예전엔 20%가
+            선택된 채로 미리보기가 똑같이 나눠져, 할인이 고장 난 것처럼 보였다.
+          */}
+          {members.some((m) => m.isDriver) ? null : (
+            <p className="text-muted bg-accent-soft/50 rounded-inner px-4 py-3 text-sm leading-relaxed">
+              아직 운전자가 없어 할인은 적용되지 않아요.{' '}
+              <Link
+                href={`/trips/${trip.id}`}
+                className="text-ink font-medium underline underline-offset-2"
+              >
+                여행방 멤버 탭
+              </Link>
+              에서 운전자를 지정하세요.
+            </p>
+          )}
           <DiscountRateField
             tripId={trip.id}
             initialRate={trip.driverDiscountRate}

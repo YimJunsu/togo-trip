@@ -4,7 +4,22 @@ import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr'
 import { PlacesPanel } from '@/components/dashboard/PlacesPanel'
 import { placeRepo, tripRepo } from '@/lib/data'
 import { requireMemberPage } from '@/lib/auth/session'
+import { pageMetadata } from '@/lib/seo/metadata'
 import type { PageProps } from '@/lib/types/page'
+
+export async function generateMetadata({
+  params,
+}: PageProps<{ tripId: string }>) {
+  const { tripId } = await params
+  // 방 이름을 넣지 않는 이유는 여행방 상세의 generateMetadata 주석과 같다.
+  return pageMetadata({
+    title: '맛집·착한식당',
+    description:
+      '여행방에서 함께 갈 맛집과 착한가격 식당을 모아 봅니다. 여행방 멤버만 볼 수 있습니다.',
+    path: `/trips/${tripId}/places`,
+    noIndex: true,
+  })
+}
 
 export default async function PlacesPage({
   params,

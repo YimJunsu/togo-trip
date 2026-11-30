@@ -69,7 +69,9 @@ export function settleTrip({
   // 나가지 않아 그만큼 돈이 사라진다. 같은 사람이 두 번 들어 있으면 그 사람만
   // 두 몫을 낸다. 금액·할인율이 범위를 벗어나면 NaN이 결과 전체로 번진다.
   if (!(driverDiscountRate >= 0 && driverDiscountRate <= 0.5)) {
-    throw new Error(`driverDiscountRate(${driverDiscountRate})는 0 ~ 0.5여야 합니다.`)
+    throw new Error(
+      `driverDiscountRate(${driverDiscountRate})는 0 ~ 0.5여야 합니다.`,
+    )
   }
   const memberIds = new Set(members.map((member) => member.userId))
   for (const expense of expenses) {
@@ -82,9 +84,13 @@ export function settleTrip({
       throw new Error(`지출 금액(${expense.amount})은 0보다 큰 수여야 합니다.`)
     }
     if (expense.participantIds.length === 0) {
-      throw new Error('participantIds가 빈 지출입니다 — paid만 늘고 나눠 낼 사람이 없습니다.')
+      throw new Error(
+        'participantIds가 빈 지출입니다 — paid만 늘고 나눠 낼 사람이 없습니다.',
+      )
     }
-    if (new Set(expense.participantIds).size !== expense.participantIds.length) {
+    if (
+      new Set(expense.participantIds).size !== expense.participantIds.length
+    ) {
       throw new Error('participantIds에 같은 사람이 두 번 들어 있습니다.')
     }
     const stranger = expense.participantIds.find((id) => !memberIds.has(id))
@@ -124,7 +130,8 @@ export function settleTrip({
     // rate가 0이면 -raw * 0은 부호가 음수인 -0이 된다. -0 + 0은 IEEE754 규칙상
     // 항상 +0이므로, 이 +0으로 부호를 정규화해 strict assert.equal(0)이 깨지지 않게 한다.
     const bearsDiscount = !member.isDriver && raw > 0
-    const adjustment = (member.isDriver ? -raw * rate : bearsDiscount ? perOther : 0) + 0
+    const adjustment =
+      (member.isDriver ? -raw * rate : bearsDiscount ? perOther : 0) + 0
     const owed = raw + adjustment
     return {
       userId: member.userId,
@@ -141,7 +148,7 @@ export function settleTrip({
 
 /**
  * 채무자·채권자를 큰 순으로 맞물려 송금 건수를 줄인다(그리디). n명이면 최대 n-1건.
- * 잔액은 소수로 유지하고, 반올림은 각 송금액을 만들 때 한 번만 한다 (CONVENTIONS §5).
+ * 잔액은 소수로 유지하고, 반올림은 송금액을 만들 때만 한다 (CONVENTIONS §6).
  * 순서를 뒤집어 부담액을 먼저 반올림하면 결과 금액이 달라진다.
  */
 function minimizeTransfers(shares: SettleShare[]): SettleTransfer[] {
@@ -155,6 +162,13 @@ function minimizeTransfers(shares: SettleShare[]): SettleTransfer[] {
     .sort((a, b) => b.amount - a.amount)
 
   const transfers: SettleTransfer[] = []
+  // 채무자별로 «지금까지 넘긴 정확한 금액»과 «지금까지 보낸 원 단위 금액»을 따로 쌓는다.
+  // 송금마다 따로 반올림하면, 한 사람이 두 명에게 나눠 보낼 때 반올림 오차가 겹쳐
+  // 화면의 «보낼 53,333원»과 송금 합계(46,667 + 6,667 = 53,334원)가 1원 어긋났다.
+  // 누적값을 반올림해 그 차이만큼 보내면 채무자의 송금 합계는 항상 round(갚을 돈)이고,
+  // 남는 1원 단위 오차는 채권자 쪽이 흡수한다 (CONVENTIONS §6).
+  const exactSent = new Map<string, number>()
+  const wonSent = new Map<string, number>()
   let d = 0
   let c = 0
 
@@ -163,9 +177,13 @@ function minimizeTransfers(shares: SettleShare[]): SettleTransfer[] {
     const creditor = creditors[c]!
     const amount = Math.min(debtor.amount, creditor.amount)
 
-    const won = Math.round(amount)
+    const exact = (exactSent.get(debtor.userId) ?? 0) + amount
+    const sentSoFar = wonSent.get(debtor.userId) ?? 0
+    const won = Math.round(exact) - sentSoFar
+    exactSent.set(debtor.userId, exact)
     if (won > 0) {
       transfers.push({ from: debtor.userId, to: creditor.userId, amount: won })
+      wonSent.set(debtor.userId, sentSoFar + won)
     }
 
     debtor.amount -= amount
@@ -184,14 +202,24 @@ function minimizeTransfers(shares: SettleShare[]): SettleTransfer[] {
  * 계산한다. 입력이 잠겨 있으니 보통은 같지만, 계산 규칙이 바뀌면(2026-11-18 운전자
  * 감면분 분담 대상 변경) 예전에 확정한 방의 부담 내역이 송금 리스트와 어긋날 수 있다.
  * 그걸 조용히 보여 주지 않고 화면이 알릴 수 있게 판정만 해 준다.
+ *
+ * 금액은 송금마다 1원까지 봐준다. 2026-11-30에 반올림을 송금별에서 채무자 누적으로
+ * 바꾸면서(minimizeTransfers 주석) 그 전에 확정한 방은 한 건이 1원씩 다를 수 있다.
+ * 그건 사람에게 알릴 만한 «규칙 변경»이 아니다 — 경고가 뜨면 오히려 정산을 의심하게 된다.
  */
 export function transfersMatch(
   a: readonly SettleTransfer[],
   b: readonly SettleTransfer[],
 ): boolean {
   if (a.length !== b.length) return false
-  const key = (t: SettleTransfer) => `${t.from}>${t.to}:${t.amount}`
-  const left = a.map(key).sort()
-  const right = b.map(key).sort()
-  return left.every((k, i) => k === right[i])
+  const order = (x: SettleTransfer, y: SettleTransfer) =>
+    `${x.from}>${x.to}`.localeCompare(`${y.from}>${y.to}`)
+  const left = [...a].sort(order)
+  const right = [...b].sort(order)
+  return left.every((t, i) => {
+    const u = right[i]!
+    return (
+      t.from === u.from && t.to === u.to && Math.abs(t.amount - u.amount) <= 1
+    )
+  })
 }

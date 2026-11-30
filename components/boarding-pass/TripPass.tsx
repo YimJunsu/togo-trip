@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils/cn'
 import { formatDate, formatDday, formatNights } from '@/lib/utils/format'
 import { THEME_LABEL } from '@/lib/utils/labels'
 
-/** 여행권. 항공권 용어를 빌려 쓴다: FROM/TO, BOARDING, CODE. (DESIGN_SYSTEM §3) */
+/** 여행권. 항공권 용어를 빌려 쓴다: CLASS/TO, BOARDING, CODE. (DESIGN_SYSTEM §3) */
 export function TripPass({
   trip,
   /**
@@ -36,11 +36,13 @@ export function TripPass({
   return (
     <PassCard>
       <div className="flex justify-between gap-3 text-xs tracking-widest">
-        <span>FROM · 서울</span>
-        {/* 테마는 대시보드에선 라임 pill이지만 여기선 종이 톤 라벨로 읽힌다. */}
-        <span className="text-right">
-          TO · {trip.region} · {THEME_LABEL[trip.coverTheme]}
-        </span>
+        {/*
+          출발지는 받지 않는다. 예전엔 «FROM · 서울»을 고정으로 찍어, 부산에서 떠나는
+          사람에게도 서울 출발 티켓을 줬다. 모르는 값을 지어내지 않고 테마를 왼쪽에 둔다.
+          테마는 대시보드에선 pill이지만 여기선 종이 톤 라벨로 읽힌다.
+        */}
+        <span className="shrink-0">CLASS · {THEME_LABEL[trip.coverTheme]}</span>
+        <span className="min-w-0 truncate text-right">TO · {trip.region}</span>
       </div>
 
       <Heading className="mt-3 text-2xl">{trip.name}</Heading>
@@ -70,7 +72,9 @@ export function TripPass({
         {today ? (
           <div>
             <dt className="opacity-70">D-DAY</dt>
-            <dd className="mt-1 text-sm">{formatDday(trip.startDate, today)}</dd>
+            <dd className="mt-1 text-sm">
+              {formatDday(trip.startDate, today)}
+            </dd>
           </div>
         ) : null}
       </dl>

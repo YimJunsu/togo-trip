@@ -1,8 +1,17 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowCounterClockwiseIcon, ShuffleIcon } from '@phosphor-icons/react'
-import { ActionButton } from '@/components/dashboard/ActionButton'
+import {
+  ArrowCounterClockwiseIcon,
+  ShuffleIcon,
+  UsersIcon,
+} from '@phosphor-icons/react'
+import Link from 'next/link'
+import {
+  ActionButton,
+  actionButtonClass,
+} from '@/components/dashboard/ActionButton'
+import { newTripHref } from '@/lib/trips/newTripHref'
 import { DestinationCard } from '@/components/dashboard/DestinationCard'
 import { DrawSlot } from '@/components/dashboard/DrawSlot'
 import { drawDestination, listDestinations } from '@/lib/destinations/actions'
@@ -137,6 +146,19 @@ export function FilteredDestinationDraw({
           className="scroll-mt-24 focus:outline-none"
         >
           <DestinationCard destination={result} />
+          <Link
+            href={newTripHref({
+              name: `${result.name} 여행`,
+              region: `${result.region} ${result.name}`,
+              theme: result.themes[0],
+            })}
+            className={actionButtonClass({
+              tone: 'quiet',
+              className: 'mt-3 min-h-12 w-full text-sm',
+            })}
+          >
+            <UsersIcon size={18} aria-hidden />이 여행지로 여행방 만들기
+          </Link>
         </div>
       ) : isEmpty ? (
         <p className="text-muted py-5 text-sm leading-relaxed">

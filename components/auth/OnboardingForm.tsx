@@ -28,7 +28,7 @@ export function OnboardingForm({ initialName }: { initialName: string }) {
       <TextField
         label="닉네임"
         name="name"
-        defaultValue={initialName}
+        defaultValue={state.values?.name ?? initialName}
         autoComplete="nickname"
         placeholder="여행방에서 보일 이름"
         hint="실명이 아니어도 됩니다. 나중에 설정에서 바꿀 수 있어요."
@@ -44,6 +44,7 @@ export function OnboardingForm({ initialName }: { initialName: string }) {
           agreeTerms: state.errors.agreeTerms,
           agreePrivacy: state.errors.agreePrivacy,
         }}
+        defaultChecked={state.values}
       />
 
       <ActionButton

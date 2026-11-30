@@ -18,8 +18,15 @@ const GRADE_FILL: Record<TerrainGrade, string> = {
 export function KoreaMapLayer({
   highlightCode,
   linkRegions = false,
+  seaHeight = koreaMap.height,
 }: {
   highlightCode?: string | null
+  /**
+   * 바다를 칠할 높이. 홈 지도처럼 아래 다트 대기 공간(dock)을 잘라 내는 자리는
+   * 보이는 높이만 넘긴다 — 전체 높이로 칠하면 그라데이션이 잘린 채 끝나, 바깥에
+   * 깐 같은 그라데이션과 아래쪽 색이 어긋난다.
+   */
+  seaHeight?: number
   /**
    * 각 지역을 `/region/{code}`로 걸어 준다. 홈의 지도 카드가 쓴다 —
    * 거기서는 지도가 그림이 아니라 250개 시군구로 들어가는 목차다.
@@ -46,7 +53,7 @@ export function KoreaMapLayer({
         x={0}
         y={0}
         width={koreaMap.width}
-        height={koreaMap.height}
+        height={seaHeight}
         fill="url(#terrain-sea)"
       />
 
@@ -103,9 +110,12 @@ export function KoreaMapLayer({
           />
           <text
             x={inset.x + inset.w / 2}
-            y={inset.y + inset.h + 14}
+            y={inset.y + inset.h + 26}
             textAnchor="middle"
-            className="fill-ink/55 font-mono text-[11px]"
+            // svg 좌표계 글자라 화면에서는 지도 폭 비율만큼 줄어든다. 11이던 때는 홈
+            // 지도(폭 384px)에서 5px도 안 돼 «▒▒▒»로 보였다. 모노는 한글 글리프가 없어
+            // 폴백이 걸리므로 본문 서체로 쓴다.
+            className="fill-ink/60 font-body text-[24px] font-semibold"
           >
             {inset.label}
           </text>

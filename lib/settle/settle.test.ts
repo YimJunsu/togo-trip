@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { settleTrip, transfersMatch, type SettleInput, type SettleResult } from './settle.ts'
+import {
+  settleTrip,
+  transfersMatch,
+  type SettleInput,
+  type SettleResult,
+} from './settle.ts'
 
 /** 짧게 쓰기 위한 헬퍼. isDriver 기본값은 false다. */
 const m = (userId: string, isDriver = false) => ({ userId, isDriver })
@@ -89,7 +94,9 @@ test('강릉 — 송금 리스트 (금액도 순서도)', () => {
   const { transfers } = settleTrip(GANGNEUNG)
   assert.deepEqual(transfers, [
     { from: 'usr-4', to: 'usr-2', amount: 108_427 },
-    { from: 'usr-4', to: 'usr-3', amount: 4_747 },
+    // 4,747이었다. 송금마다 반올림하던 때 값이고, usr-4가 갚을 113,173.33원보다
+    // 1원 많은 113,174원을 보냈다 (§17).
+    { from: 'usr-4', to: 'usr-3', amount: 4_746 },
     { from: 'usr-1', to: 'usr-3', amount: 3_680 },
   ])
 })
@@ -327,6 +334,34 @@ test('transfersMatch는 순서를 무시하고 내용만 비교한다', () => {
   ]
   assert.equal(transfersMatch(a, [...a].reverse()), true)
   assert.equal(transfersMatch(a, [a[0]!]), false)
-  assert.equal(transfersMatch(a, [a[0]!, { ...a[1]!, amount: 2_001 }]), false)
+  assert.equal(transfersMatch(a, [a[0]!, { ...a[1]!, amount: 2_002 }]), false)
+  assert.equal(transfersMatch(a, [a[0]!, { ...a[1]!, from: 'D' }]), false)
   assert.equal(transfersMatch([], []), true)
+})
+
+test('transfersMatch는 반올림 방식 변경에서 오는 1원 차이를 봐준다', () => {
+  const a = [{ from: 'B', to: 'A', amount: 4_747 }]
+  assert.equal(transfersMatch(a, [{ ...a[0]!, amount: 4_746 }]), true)
+})
+
+// ── 17. 한 사람이 여러 명에게 나눠 보낼 때 반올림 ──────────────────────────────
+// 실제 사고: 셋이 16만 원(A 6만, C 10만)을 나누면 B는 53,333.33원을 갚는다.
+// 송금마다 따로 반올림해 B → C 46,667 + B → A 6,667 = 53,334원이 나와,
+// 같은 화면의 «보낼 53,333원»과 1원 어긋났다.
+test('채무자의 송금 합계는 반올림한 갚을 돈과 같다', () => {
+  const result = settleTrip({
+    members: [m('A'), m('B'), m('C')],
+    expenses: [
+      e('A', 60_000, ['A', 'B', 'C']),
+      e('C', 100_000, ['A', 'B', 'C']),
+    ],
+    driverDiscountRate: 0.2,
+  })
+  const fromB = result.transfers.filter((t) => t.from === 'B')
+  assert.equal(fromB.length, 2)
+  const owedByB = -result.shares.find((s) => s.userId === 'B')!.net
+  assert.equal(
+    fromB.reduce((sum, t) => sum + t.amount, 0),
+    Math.round(owedByB),
+  )
 })

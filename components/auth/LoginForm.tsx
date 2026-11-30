@@ -15,7 +15,13 @@ export function LoginForm() {
   return (
     <div className="flex flex-col gap-6">
       <form action={formAction} className="flex flex-col gap-5">
-        <TextField label="이메일" name="email" type="email" required />
+        <TextField
+          label="이메일"
+          name="email"
+          type="email"
+          defaultValue={state.values?.email}
+          required
+        />
         <TextField label="비밀번호" name="password" type="password" required />
         {state.message ? (
           <p role="alert" className="text-danger text-sm">
@@ -29,7 +35,9 @@ export function LoginForm() {
 
       <div className="flex items-center gap-3">
         <span className="bg-line h-px flex-1" />
-        <span className="text-muted font-mono text-xs tracking-widest">또는</span>
+        <span className="text-muted font-mono text-xs tracking-widest">
+          또는
+        </span>
         <span className="bg-line h-px flex-1" />
       </div>
 

@@ -13,6 +13,7 @@ import { AttractionList } from '@/components/dashboard/AttractionList'
 import { DartLocationMark } from '@/components/dashboard/DartLocationMark'
 import type { Attraction } from '@/lib/data/types'
 import type { SigunguRegion } from '@/lib/geo/koreaMap'
+import { newTripHref } from '@/lib/trips/newTripHref'
 
 /** 다트가 꽂힌 결과. 레퍼런스처럼 지역명 + 위경도 좌표를 보여준다. */
 export function DartResultCard({
@@ -78,7 +79,10 @@ export function DartResultCard({
 
         <div className="border-line mt-5 flex flex-col gap-2 border-t pt-5 sm:flex-row">
           <Link
-            href="/trips/new"
+            href={newTripHref({
+              name: `${region.name} 여행`,
+              region: `${region.province} ${region.name}`,
+            })}
             className={actionButtonClass({
               tone: 'quiet',
               className: 'min-h-12 flex-1 text-sm',

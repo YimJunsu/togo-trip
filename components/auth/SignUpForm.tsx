@@ -150,6 +150,7 @@ export function SignUpForm() {
               variant="row"
               label="닉네임"
               name="name"
+              defaultValue={state.values?.name}
               autoComplete="nickname"
               placeholder="여행방에서 보일 이름"
               maxLength={20}
@@ -167,6 +168,7 @@ export function SignUpForm() {
               variant="row"
               label="전화번호"
               name="phone"
+              defaultValue={state.values?.phone}
               type="tel"
               inputMode="numeric"
               autoComplete="tel"
@@ -181,6 +183,10 @@ export function SignUpForm() {
           errors={{
             agreeTerms: errors.agreeTerms,
             agreePrivacy: errors.agreePrivacy,
+          }}
+          defaultChecked={{
+            agreeTerms: state.values?.agreeTerms === 'on',
+            agreePrivacy: state.values?.agreePrivacy === 'on',
           }}
         />
 

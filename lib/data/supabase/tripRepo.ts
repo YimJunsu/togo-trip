@@ -129,7 +129,7 @@ export const supabaseTripRepo: TripRepository = {
       if (error.code !== UNIQUE_VIOLATION) throw error
     }
     if (!tripId) {
-      throw (lastError ?? new Error('여행방 생성에 실패했습니다.'))
+      throw lastError ?? new Error('여행방 생성에 실패했습니다.')
     }
 
     const trip = await this.get(tripId)
@@ -217,6 +217,32 @@ export const supabaseTripRepo: TripRepository = {
       if (!trip) throw new Error('여행방을 찾을 수 없습니다.')
       if (trip.settledAt) throw new TripAlreadySettledError()
       // requireHost가 이미 방장인지 확인한 뒤라 여기 도달할 일은 정상 흐름에는 없다.
+      throw new Error('여행방을 수정할 권한이 없습니다.')
+    }
+    return toTrip(data[0])
+  },
+
+  async update(tripId, input) {
+    const supabase = await createSupabaseServerClient()
+    // setDiscountRate와 같은 방식이다. RLS(«방장만 여행방 수정»)가 막으면 오류가 아니라
+    // 0행 갱신으로 돌아오므로, select로 실제 갱신 행을 받아 원인을 가린다.
+    const { data, error } = await supabase
+      .from('trips')
+      .update({
+        name: input.name,
+        region: input.region,
+        start_date: input.startDate,
+        end_date: input.endDate,
+        cover_theme: input.coverTheme,
+      })
+      .eq('id', tripId)
+      .select('*')
+      .returns<TripRow[]>()
+    if (error) throw error
+    if (data.length === 0) {
+      const trip = await this.get(tripId)
+      if (!trip) throw new Error('여행방을 찾을 수 없습니다.')
+      if (trip.settledAt) throw new TripAlreadySettledError()
       throw new Error('여행방을 수정할 권한이 없습니다.')
     }
     return toTrip(data[0])

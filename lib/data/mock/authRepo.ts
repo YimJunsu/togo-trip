@@ -27,15 +27,23 @@ type SeedAccount = Omit<Account, 'passwordHash' | 'isAdmin'> & {
 /**
  * 동기로 채운다. 5건이라 로드 시 한 번 드는 비용이 무시할 만하다.
  */
-const accounts: Account[] = (seed as SeedAccount[]).map(
-  ({ password, ...rest }) => ({
+function seedAccounts(): Account[] {
+  return (seed as SeedAccount[]).map(({ password, ...rest }) => ({
     ...rest,
     passwordHash: hashPasswordSync(password),
     isAdmin: rest.isAdmin ?? false,
     // seed 계정은 가입 폼을 거친 것으로 본다. JSON에는 이 값이 없다.
     onboardedAt: rest.createdAt,
-  }),
-)
+  }))
+}
+
+// store.ts와 같은 이유로 프로세스에 하나만 둔다 — dev 서버가 모듈을 다시 평가할 때마다
+// 방금 가입한 계정이 사라지고, 세션 쿠키가 없는 사람을 가리키게 됐다.
+const globalForAccounts = globalThis as unknown as {
+  __togoMockAccounts?: Account[]
+}
+const accounts: Account[] = (globalForAccounts.__togoMockAccounts ??=
+  seedAccounts())
 
 /** 자격증명을 뗀 공개 프로필. 밖으로 나가는 건 항상 이것뿐이다. */
 function toProfile({ passwordHash: _, ...profile }: Account): Profile {
@@ -111,7 +119,10 @@ export const mockAuthRepo: AuthRepository = {
   async changePassword(userId, currentPassword, newPassword) {
     const found = accounts.find((a) => a.id === userId)
     // "계정이 없다"와 "비밀번호가 틀리다"를 구분해 알리지 않는다 (signIn과 동일).
-    if (!found || !(await verifyPassword(currentPassword, found.passwordHash))) {
+    if (
+      !found ||
+      !(await verifyPassword(currentPassword, found.passwordHash))
+    ) {
       throw new InvalidCredentialsError()
     }
     found.passwordHash = await hashPassword(newPassword)
@@ -154,4 +165,15 @@ export function createPendingAccount(input: {
   }
   accounts.push(account)
   return toProfile(account)
+}
+
+/**
+ * 테스트 모드(lib/testMode.ts)의 계정 전환 목록. **mock 전용이라 AuthRepository에 없다.**
+ * 전환에 필요한 id·닉네임만 내보낸다 — 비밀번호 해시는 물론 이메일도 필요 없다.
+ * 온보딩을 마치지 않은 계정은 빼 둔다. 전환해도 앱이 로그아웃으로 보기 때문이다.
+ */
+export function listMockAccounts(): { id: string; name: string }[] {
+  return accounts
+    .filter((a) => a.onboardedAt)
+    .map(({ id, name }) => ({ id, name }))
 }

@@ -8,6 +8,8 @@ import { PrivacySummary } from '@/components/legal/PrivacySummary'
 
 type Props = {
   errors: { agreeTerms?: string; agreePrivacy?: string }
+  /** 오류로 돌아왔을 때 이미 체크했던 항목. 폼 리셋이 동의를 지우지 않게 한다. */
+  defaultChecked?: { agreeTerms?: boolean; agreePrivacy?: boolean }
 }
 
 /**
@@ -19,7 +21,7 @@ type Props = {
  * 개인정보 항목은 링크만 걸지 않고 그 자리에서 내용을 띄운다 — 무엇을 왜 얼마나
  * 가져가는지가 동의 버튼 옆에 있어야 실질적인 동의가 된다.
  */
-export function ConsentFields({ errors }: Props) {
+export function ConsentFields({ errors, defaultChecked = {} }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
 
   return (
@@ -28,6 +30,7 @@ export function ConsentFields({ errors }: Props) {
         <ConsentRow
           name="agreeTerms"
           label="이용약관 동의"
+          defaultChecked={defaultChecked.agreeTerms}
           error={errors.agreeTerms}
           aside={
             <Link
@@ -44,6 +47,7 @@ export function ConsentFields({ errors }: Props) {
         <ConsentRow
           name="agreePrivacy"
           label="개인정보 수집·이용 동의"
+          defaultChecked={defaultChecked.agreePrivacy}
           error={errors.agreePrivacy}
           aside={
             <button
@@ -136,11 +140,13 @@ function ConsentRow({
   label,
   error,
   aside,
+  defaultChecked,
 }: {
   name: string
   label: string
   error?: string
   aside?: React.ReactNode
+  defaultChecked?: boolean
 }) {
   const errorId = error ? `${name}-error` : undefined
 
@@ -151,6 +157,7 @@ function ConsentRow({
           <input
             type="checkbox"
             name={name}
+            defaultChecked={defaultChecked}
             aria-describedby={errorId}
             aria-invalid={error ? true : undefined}
             className="accent-ink size-4 shrink-0"

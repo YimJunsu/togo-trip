@@ -17,7 +17,16 @@ import {
   type FieldErrors,
 } from './validate'
 
-export type AuthFormState = { errors?: FieldErrors; message?: string }
+export type AuthFormState = {
+  errors?: FieldErrors
+  message?: string
+  /**
+   * 오류로 돌아갈 때 다시 채울 값. React 19는 폼 액션이 끝나면 폼을 리셋해, 이게 없으면
+   * 비밀번호 한 번 틀렸다고 이메일이, 가입 폼은 닉네임·전화번호·동의 체크까지 지워졌다.
+   * 비밀번호는 싣지 않는다 — 응답으로 되돌려 보낼 이유가 없는 값이다.
+   */
+  values?: Record<string, string>
+}
 
 function field(formData: FormData, key: string): string {
   const value = formData.get(key)
@@ -46,7 +55,13 @@ export async function signUpAction(
 
   // 브라우저 검증은 우회 가능하므로 여기서 다시 본다.
   const errors = validateSignUp(fields, new Date())
-  if (Object.keys(errors).length > 0) return { errors }
+  const values = {
+    name: fields.name,
+    phone: fields.phone,
+    agreeTerms: fields.agreeTerms ? 'on' : '',
+    agreePrivacy: fields.agreePrivacy ? 'on' : '',
+  }
+  if (Object.keys(errors).length > 0) return { errors, values }
 
   let userId: string
   try {
@@ -65,7 +80,7 @@ export async function signUpAction(
     userId = profile.id
   } catch (error) {
     if (error instanceof DuplicateEmailError) {
-      return { errors: { email: error.message } }
+      return { errors: { email: error.message }, values }
     }
     throw error
   }
@@ -87,7 +102,12 @@ export async function signInAction(
     userId = profile.id
   } catch (error) {
     // 어느 쪽이 틀렸는지 구분해 알리지 않는다.
-    if (error instanceof InvalidCredentialsError) return { message: error.message }
+    if (error instanceof InvalidCredentialsError) {
+      return {
+        message: error.message,
+        values: { email: field(formData, 'email') },
+      }
+    }
     throw error
   }
 

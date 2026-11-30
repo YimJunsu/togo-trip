@@ -60,6 +60,18 @@ export const mockTripRepo: TripRepository = {
     return trip
   },
 
+  async update(tripId, input) {
+    const trip = findTrip(tripId)
+    if (!trip) throw new Error('여행방을 찾을 수 없습니다.')
+    if (trip.settledAt) throw new TripAlreadySettledError()
+    trip.name = input.name
+    trip.region = input.region
+    trip.startDate = input.startDate
+    trip.endDate = input.endDate
+    trip.coverTheme = input.coverTheme
+    return trip
+  },
+
   async joinByCode(userId, displayName, code) {
     const trip = store.trips.find(
       (t) => t.inviteCode.toUpperCase() === code.trim().toUpperCase(),

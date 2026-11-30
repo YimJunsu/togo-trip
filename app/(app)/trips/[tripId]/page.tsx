@@ -1,4 +1,6 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr'
 import { PassShareButton } from '@/components/boarding-pass/PassShareButton'
 import { TripPass } from '@/components/boarding-pass/TripPass'
 import { RefreshOnFocus } from '@/components/dashboard/RefreshOnFocus'
@@ -6,7 +8,23 @@ import { TripDetailTabs } from '@/components/dashboard/TripDetailTabs'
 import { itineraryRepo, settlementRepo, tripRepo } from '@/lib/data'
 import { requireMemberPage } from '@/lib/auth/session'
 import { previewSettlement } from '@/lib/settlements/actions'
+import { pageMetadata } from '@/lib/seo/metadata'
 import type { PageProps } from '@/lib/types/page'
+
+export async function generateMetadata({
+  params,
+}: PageProps<{ tripId: string }>) {
+  const { tripId } = await params
+  // 방 이름을 제목에 넣지 않는다. 메타데이터는 멤버 확인 전에 만들어져, 남의 방
+  // 주소만 알아도 탭 제목으로 이름이 새어 나간다.
+  return pageMetadata({
+    title: '여행방',
+    description:
+      '친구들과 함께 쓰는 여행방입니다. 멤버·일정·정산을 한곳에서 봅니다.',
+    path: `/trips/${tripId}`,
+    noIndex: true,
+  })
+}
 
 export default async function TripDetailPage({
   params,
@@ -60,14 +78,30 @@ export default async function TripDetailPage({
         today={new Date()}
         headingLevel={1}
         stampLabel={trip.settledAt ? 'SETTLED' : undefined}
+        // 확정된 방은 새로 참여할 수 없다(join이 «이미 정산이 끝난 여행방»으로 거절).
+        // 초대 버튼을 남겨 두면 받은 친구가 그 거절만 보게 된다.
         action={
-          <PassShareButton
-            title={`${trip.name} 여행 초대`}
-            text={`'${trip.name}' 여행에 초대합니다. 초대코드 ${trip.inviteCode}`}
-            path={`/join?code=${trip.inviteCode}`}
-          />
+          trip.settledAt ? undefined : (
+            <PassShareButton
+              title={`${trip.name} 여행 초대`}
+              text={`'${trip.name}' 여행에 초대합니다. 초대코드 ${trip.inviteCode}`}
+              path={`/join?code=${trip.inviteCode}`}
+            />
+          )
         }
       />
+
+      {canEditMembers ? (
+        // 여행권 바깥에 둔다. 티켓 안에 «고치기»를 넣으면 보딩패스 갈래에 앱 조작이
+        // 섞인다 (DESIGN_SYSTEM §3).
+        <Link
+          href={`/trips/${tripId}/edit`}
+          className="text-muted hover:text-ink -mt-3 inline-flex items-center gap-1 self-end text-sm transition duration-200 ease-out"
+        >
+          <PencilSimpleIcon size={14} aria-hidden />
+          여행 정보 고치기
+        </Link>
+      ) : null}
 
       <TripDetailTabs
         trip={trip}

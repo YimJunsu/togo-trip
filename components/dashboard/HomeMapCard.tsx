@@ -35,14 +35,23 @@ export function HomeMapCard() {
         </p>
       </header>
 
-      <svg
-        viewBox={`0 0 ${koreaMap.width} ${height}`}
-        className="mx-auto block w-full max-w-sm"
-        role="group"
-        aria-label="대한민국 시군구 지도. 지역을 누르면 그 지역의 가볼만한 곳으로 갑니다."
-      >
-        <KoreaMapLayer linkRegions />
-      </svg>
+      {/*
+        지도 폭은 max-w-sm으로 묶여 있어 넓은 카드에서는 좌우가 흰 여백이었다. 바다
+        사각형이 카드 가운데에 떠서 아래가 카드 테두리에 일자로 잘린 그림처럼 보였다.
+        같은 바다 그라데이션을 카드 폭 전체에 깔아 지도가 카드 아래까지 이어지게 한다.
+        지도 팔레트(DESIGN_SYSTEM §6)를 지도 영역 밖으로 내보내는 게 아니라 지도 영역을
+        카드 폭으로 넓힌 것이다.
+      */}
+      <div className="from-terrain-sea to-terrain-sea-deep bg-linear-to-b">
+        <svg
+          viewBox={`0 0 ${koreaMap.width} ${height}`}
+          className="mx-auto block w-full max-w-sm"
+          role="group"
+          aria-label="대한민국 시군구 지도. 지역을 누르면 그 지역의 가볼만한 곳으로 갑니다."
+        >
+          <KoreaMapLayer linkRegions seaHeight={height} />
+        </svg>
+      </div>
     </section>
   )
 }

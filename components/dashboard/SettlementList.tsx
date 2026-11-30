@@ -12,6 +12,7 @@ import type { Member } from '@/lib/data/types'
 import { toggleSettlementPaid } from '@/lib/settlements/actions'
 import { cn } from '@/lib/utils/cn'
 import { formatWon } from '@/lib/utils/format'
+import { withJosa } from '@/lib/utils/josa'
 
 /**
  * 이 목록이 실제로 그리는 것. 확정된 송금(Settlement)은 이 모양을 만족한다.
@@ -113,7 +114,7 @@ export function SettlementList({
               <Person name={nameOf(s.to)} />
               <span
                 className={cn(
-                  'ml-auto font-mono font-semibold',
+                  'ml-auto font-mono font-semibold whitespace-nowrap',
                   s.isPaid && 'line-through',
                 )}
               >
@@ -125,7 +126,7 @@ export function SettlementList({
                   disabled={!isParty || isPending}
                   onClick={() => toggle(s)}
                   aria-pressed={s.isPaid}
-                  aria-label={`${nameOf(s.from)}이 ${nameOf(s.to)}에게 보냄`}
+                  aria-label={`${withJosa(nameOf(s.from), '이/가')} ${nameOf(s.to)}에게 보냄`}
                   title={
                     isParty
                       ? undefined
@@ -157,11 +158,17 @@ export function SettlementList({
   )
 }
 
+/**
+ * 375px에서 한 줄에 «아바타·이름 → 아바타·이름 금액 체크»가 다 들어가지 않아 이름이
+ * 글자 단위로 꺾였다(«박서/준»). 좁은 화면에서는 아바타를 빼고, 이름은 꺾지 않고 줄인다.
+ */
 function Person({ name }: { name: string }) {
   return (
-    <span className="flex items-center gap-2">
-      <Avatar name={name} size="sm" />
-      <span className="font-medium">{name}</span>
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="hidden sm:inline-flex">
+        <Avatar name={name} size="sm" />
+      </span>
+      <span className="truncate font-medium whitespace-nowrap">{name}</span>
     </span>
   )
 }
