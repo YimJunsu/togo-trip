@@ -84,7 +84,9 @@ export function InstallGuide({
   const secondary: 'ios' | 'android' = primary === 'android' ? 'ios' : 'android'
 
   return (
-    <div className="flex max-h-[80dvh] flex-col gap-4 overflow-y-auto p-5">
+    // 높이 제한과 스크롤은 Sheet가 맡는다. 여기서 또 하면 스크롤 상자가 둘 겹친다.
+    // 위 여백은 Sheet의 손잡이 줄이 대신한다.
+    <div className="flex flex-col gap-4 px-5 pt-1 pb-5">
       <header>
         <h2 className="font-display text-xl font-semibold tracking-tight">
           홈 화면에 추가하기

@@ -1,10 +1,11 @@
 'use client'
 
-import { useRef } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { XIcon } from '@phosphor-icons/react'
 import { ActionButton } from '@/components/dashboard/ActionButton'
 import { PrivacySummary } from '@/components/legal/PrivacySummary'
+import { Sheet } from '@/components/ui/Sheet'
 
 type Props = {
   errors: { agreeTerms?: string; agreePrivacy?: string }
@@ -22,7 +23,7 @@ type Props = {
  * 가져가는지가 동의 버튼 옆에 있어야 실질적인 동의가 된다.
  */
 export function ConsentFields({ errors, defaultChecked = {} }: Props) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
+  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false)
 
   return (
     <>
@@ -52,7 +53,7 @@ export function ConsentFields({ errors, defaultChecked = {} }: Props) {
           aside={
             <button
               type="button"
-              onClick={() => dialogRef.current?.showModal()}
+              onClick={() => setIsPrivacyOpen(true)}
               className="text-muted hover:text-ink shrink-0 text-xs underline underline-offset-2"
             >
               내용 보기
@@ -61,77 +62,63 @@ export function ConsentFields({ errors, defaultChecked = {} }: Props) {
         />
       </div>
 
-      <PrivacyDialog dialogRef={dialogRef} />
+      <PrivacySheet
+        isOpen={isPrivacyOpen}
+        onClose={() => setIsPrivacyOpen(false)}
+      />
     </>
   )
 }
 
 /**
- * 네이티브 <dialog>를 쓴다. ESC 닫기, 포커스 가두기, 배경 비활성화를 브라우저가
- * 처리해 주므로 직접 만들 이유가 없다.
+ * 개인정보 수집·이용 안내. 예전에는 가운데 뜨는 모달이었는데, 이 서비스의 오버레이는
+ * 아래에서 올라오는 시트 하나뿐이다(DESIGN_SYSTEM §2) — 모양이 둘이면 닫는 법도 둘이 된다.
+ * 손잡이로 끌어내리기·Esc·백드롭은 Sheet가 맡는다.
  *
- * 이 요소는 가입 <form> 안에 있다. 안쪽 버튼에 type="button"을 반드시 붙인다 —
- * 빠뜨리면 submit으로 동작해 다이얼로그를 열다가 가입이 제출된다.
- *
- * prop 이름은 ref가 아니라 dialogRef다. React 19는 ref도 평범한 prop으로 넘겨 주지만,
- * 그 이름은 버전에 따라 취급이 달라 온 자리라 헷갈릴 여지를 남기지 않는다.
+ * 이 시트는 가입 <form> 안에 있다. 안쪽 버튼은 type="button"이어야 한다 —
+ * ActionButton(Button)은 기본값이 button이고, 날것의 <button>에는 직접 붙인다.
  */
-function PrivacyDialog({
-  dialogRef,
+function PrivacySheet({
+  isOpen,
+  onClose,
 }: {
-  dialogRef: React.Ref<HTMLDialogElement>
+  isOpen: boolean
+  onClose: () => void
 }) {
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby="privacy-dialog-title"
-      onClick={(e) => {
-        // 배경을 누르면 닫는다. 내용 영역 클릭은 안쪽 div가 받으므로 여기 오지 않는다.
-        if (e.target === e.currentTarget) e.currentTarget.close()
-      }}
-      className="rounded-card bg-surface backdrop:bg-ink/50 m-auto w-[calc(100%-2rem)] max-w-md p-0 backdrop:backdrop-blur-sm"
-    >
-      <div className="flex max-h-[80vh] flex-col">
-        <header className="border-line flex items-center justify-between gap-3 border-b px-5 py-4">
-          <h2
-            id="privacy-dialog-title"
-            className="font-display text-base font-semibold tracking-tight"
-          >
-            개인정보 수집·이용 안내
-          </h2>
-          <button
-            type="button"
-            aria-label="닫기"
-            onClick={(e) => e.currentTarget.closest('dialog')?.close()}
-            className="text-muted hover:text-ink shrink-0 transition duration-200"
-          >
-            <XIcon size={18} weight="bold" aria-hidden />
-          </button>
-        </header>
+    <Sheet isOpen={isOpen} onClose={onClose} label="개인정보 수집·이용 안내">
+      <header className="border-line flex items-center justify-between gap-3 border-b px-5 pb-3">
+        <h2 className="font-display text-base font-semibold tracking-tight">
+          개인정보 수집·이용 안내
+        </h2>
+        <button
+          type="button"
+          aria-label="닫기"
+          onClick={onClose}
+          className="text-muted hover:text-ink hover:bg-paper -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full transition duration-200"
+        >
+          <XIcon size={18} weight="bold" aria-hidden />
+        </button>
+      </header>
 
-        <div className="overflow-y-auto px-5 py-4">
-          <PrivacySummary />
-          <Link
-            href="/privacy"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-muted hover:text-ink mt-3 inline-block text-xs underline underline-offset-2"
-          >
-            개인정보처리방침 전문 보기
-          </Link>
-        </div>
-
-        <footer className="border-line border-t px-5 py-4">
-          <ActionButton
-            tone="ink"
-            className="w-full"
-            onClick={(e) => e.currentTarget.closest('dialog')?.close()}
-          >
-            확인
-          </ActionButton>
-        </footer>
+      <div className="px-5 py-4">
+        <PrivacySummary />
+        <Link
+          href="/privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-muted hover:text-ink mt-3 inline-block text-xs underline underline-offset-2"
+        >
+          개인정보처리방침 전문 보기
+        </Link>
       </div>
-    </dialog>
+
+      <footer className="border-line border-t px-5 py-4">
+        <ActionButton tone="ink" className="w-full" onClick={onClose}>
+          확인
+        </ActionButton>
+      </footer>
+    </Sheet>
   )
 }
 
