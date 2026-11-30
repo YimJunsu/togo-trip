@@ -17,6 +17,7 @@ function trip(id: string, startDate: string, endDate: string): Trip {
     driverDiscountRate: 0.2,
     settledAt: null,
     finishedAt: null,
+    budget: null,
   }
 }
 

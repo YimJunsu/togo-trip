@@ -7,6 +7,7 @@ import {
   type TripRepository,
 } from '../repositories'
 import type { Trip } from '../types'
+import { isValidBudget } from '@/lib/budget/budget'
 import { hasTripStarted } from '@/lib/trips/finish'
 import { findTrip, store } from './store'
 
@@ -51,6 +52,7 @@ export const mockTripRepo: TripRepository = {
       driverDiscountRate: 0.2,
       settledAt: null,
       finishedAt: null,
+      budget: null,
     }
     store.trips.push(trip)
     store.members.push({
@@ -73,6 +75,17 @@ export const mockTripRepo: TripRepository = {
     trip.startDate = input.startDate
     trip.endDate = input.endDate
     trip.coverTheme = input.coverTheme
+    return trip
+  },
+
+  async setBudget(tripId, budget) {
+    if (!isValidBudget(budget)) {
+      throw new Error('예산은 1원 ~ 10억 원 사이의 정수여야 합니다.')
+    }
+    const trip = findTrip(tripId)
+    if (!trip) throw new Error('여행방을 찾을 수 없습니다.')
+    if (trip.settledAt) throw new TripAlreadySettledError()
+    trip.budget = budget
     return trip
   },
 

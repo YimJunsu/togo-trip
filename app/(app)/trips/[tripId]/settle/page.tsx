@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr'
+import { BudgetCard } from '@/components/dashboard/BudgetCard'
 import { RefreshOnFocus } from '@/components/dashboard/RefreshOnFocus'
 import { SettledResult } from '@/components/dashboard/SettledResult'
 import { SettlePanel } from '@/components/dashboard/SettlePanel'
@@ -96,6 +97,13 @@ export default async function SettlePage({
           확정하면 돼요.
         </p>
       ) : null}
+
+      <BudgetCard
+        tripId={tripId}
+        budget={trip.budget}
+        expenses={expenses}
+        canEdit={isHost && !trip.settledAt}
+      />
 
       {trip.settledAt ? (
         <SettledResult

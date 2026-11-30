@@ -11,7 +11,8 @@
     "coverTheme": "sea",
     "driverDiscountRate": 0.2,
     "settledAt": "2026-08-17T10:00:00+09:00",
-    "finishedAt": "2026-08-17T10:00:00+09:00"
+    "finishedAt": "2026-08-17T10:00:00+09:00",
+    "budget": 600000
   },
   {
     "id": "trp-jeju",
@@ -25,7 +26,8 @@
     "coverTheme": "activity",
     "driverDiscountRate": 0.2,
     "settledAt": "2026-09-09T21:30:00+09:00",
-    "finishedAt": "2026-09-09T21:30:00+09:00"
+    "finishedAt": "2026-09-09T21:30:00+09:00",
+    "budget": null
   },
   {
     "id": "trp-gyeongju",
@@ -39,6 +41,7 @@
     "coverTheme": "healing",
     "driverDiscountRate": 0.2,
     "settledAt": null,
-    "finishedAt": null
+    "finishedAt": null,
+    "budget": null
   }
 ]

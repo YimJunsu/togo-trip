@@ -83,6 +83,11 @@ export type Trip = {
    * 혼자 간 여행·지출 없는 방은 정산을 확정할 수 없어 settledAt과 따로 둔다.
    */
   finishedAt: string | null
+  /**
+   * 방 전체 예산(정수 원). null이면 정하지 않음. 정산 계산의 입력이 아니다 —
+   * 남은 돈은 저장하지 않고 지출 합계로 매번 낸다 (lib/budget/budget.ts).
+   */
+  budget: number | null
 }
 
 export type Member = {

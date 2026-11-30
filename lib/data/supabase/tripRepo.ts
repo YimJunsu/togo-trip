@@ -7,6 +7,7 @@ import {
   TripNotStartedError,
   type TripRepository,
 } from '../repositories'
+import { isValidBudget } from '@/lib/budget/budget'
 import type { DestinationTheme, Member, Trip } from '../types'
 
 /** DB(snake_case) → 도메인(camelCase). Trip 타입의 단일 매핑 지점. */
@@ -23,6 +24,7 @@ type TripRow = {
   driver_discount_rate: number
   settled_at: string | null
   finished_at: string | null
+  budget: number | null
 }
 
 type MemberRow = {
@@ -52,6 +54,7 @@ function toTrip(row: TripRow): Trip {
     driverDiscountRate: Number(row.driver_discount_rate),
     settledAt: row.settled_at,
     finishedAt: row.finished_at,
+    budget: row.budget,
   }
 }
 
@@ -223,6 +226,28 @@ export const supabaseTripRepo: TripRepository = {
       if (!trip) throw new Error('여행방을 찾을 수 없습니다.')
       if (trip.settledAt) throw new TripAlreadySettledError()
       // requireHost가 이미 방장인지 확인한 뒤라 여기 도달할 일은 정상 흐름에는 없다.
+      throw new Error('여행방을 수정할 권한이 없습니다.')
+    }
+    return toTrip(data[0])
+  },
+
+  async setBudget(tripId, budget) {
+    if (!isValidBudget(budget)) {
+      throw new Error('예산은 1원 ~ 10억 원 사이의 정수여야 합니다.')
+    }
+    const supabase = await createSupabaseServerClient()
+    // setDiscountRate와 같은 방식이다. 확정된 방은 RLS가 0행 갱신으로 돌려준다.
+    const { data, error } = await supabase
+      .from('trips')
+      .update({ budget })
+      .eq('id', tripId)
+      .select('*')
+      .returns<TripRow[]>()
+    if (error) throw error
+    if (data.length === 0) {
+      const trip = await this.get(tripId)
+      if (!trip) throw new Error('여행방을 찾을 수 없습니다.')
+      if (trip.settledAt) throw new TripAlreadySettledError()
       throw new Error('여행방을 수정할 권한이 없습니다.')
     }
     return toTrip(data[0])

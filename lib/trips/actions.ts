@@ -10,6 +10,7 @@ import {
   tripRepo,
 } from '@/lib/data'
 import type { Member, Trip } from '@/lib/data/types'
+import { parseBudget } from '@/lib/budget/budget'
 import { findSigungu, sigunguLabel } from '@/lib/geo/sigungu'
 import { countItemsOutsideRange, validateTripInput } from '@/lib/trips/validate'
 
@@ -102,6 +103,30 @@ export async function updateTripAction(
     throw error
   }
   redirect(`/trips/${tripId}`)
+}
+
+export type BudgetFormState = { message?: string; budget?: number | null }
+
+/**
+ * 예산 정하기·지우기. 방장만. 빈 칸으로 저장하면 예산을 지운다.
+ * 입력 규칙은 화면과 같은 parseBudget이다 (CONVENTIONS §5).
+ */
+export async function setBudgetAction(
+  tripId: string,
+  input: string,
+): Promise<BudgetFormState> {
+  await requireHost(tripId)
+  const parsed = parseBudget(input)
+  if (!parsed.ok) return { message: parsed.message }
+  try {
+    const trip = await tripRepo.setBudget(tripId, parsed.budget)
+    return { budget: trip.budget }
+  } catch (error) {
+    if (error instanceof TripAlreadySettledError) {
+      return { message: '정산이 확정된 방은 예산을 바꿀 수 없습니다.' }
+    }
+    throw error
+  }
 }
 
 export type FinishResult = { trip?: Trip; message?: string }

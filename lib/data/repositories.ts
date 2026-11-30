@@ -185,6 +185,11 @@ export interface TripRepository {
    * 이미 마무리한 방이면 처음 시각을 그대로 둔다.
    */
   finish(tripId: string): Promise<Trip>
+  /**
+   * 방장만. 예산을 정하거나(null이면) 지운다. 범위는 lib/budget/budget.ts의
+   * isValidBudget. 확정된 방이면 TripAlreadySettledError — 할인율과 같은 잠금이다.
+   */
+  setBudget(tripId: string, budget: number | null): Promise<Trip>
   /** 방장만. 마무리를 되돌린다. 정산이 확정된 방이면 TripAlreadySettledError. */
   unfinish(tripId: string): Promise<Trip>
   /**

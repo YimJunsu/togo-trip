@@ -58,6 +58,7 @@ async function reset() {
   findTrip(TRIP)!.driverDiscountRate = 0.2
   // unsettle은 마무리를 되돌리지 않는다 — 확정으로 찍힌 마무리도 여기서 지운다.
   findTrip(TRIP)!.finishedAt = null
+  findTrip(TRIP)!.budget = null
 }
 
 /** 확정 상태로 만들고 그 방의 trip을 돌려준다. */
@@ -474,5 +475,34 @@ test('먼저 마무리한 방을 확정하면 마무리 시각은 그대로다',
   await new Promise((resolve) => setTimeout(resolve, 5))
   await mockSettlementRepo.settle(TRIP, transfers)
   assert.equal(findTrip(TRIP)!.finishedAt, finishedAt)
+  await reset()
+})
+
+// ── 예산 ────────────────────────────────────────────────────────────────────
+
+test('예산을 정하고 지운다', async () => {
+  await reset()
+  assert.equal(
+    (await mockTripRepo.setBudget(TRIP, 1_000_000)).budget,
+    1_000_000,
+  )
+  assert.equal((await mockTripRepo.setBudget(TRIP, null)).budget, null)
+})
+
+test('범위 밖 예산은 거절하고 값을 바꾸지 않는다', async () => {
+  await reset()
+  await mockTripRepo.setBudget(TRIP, 500_000)
+  await assert.rejects(() => mockTripRepo.setBudget(TRIP, 0))
+  await assert.rejects(() => mockTripRepo.setBudget(TRIP, 1.5))
+  assert.equal(findTrip(TRIP)!.budget, 500_000)
+  await reset()
+})
+
+test('확정된 방은 예산도 잠긴다', async () => {
+  await settled()
+  await assert.rejects(
+    () => mockTripRepo.setBudget(TRIP, 300_000),
+    TripAlreadySettledError,
+  )
   await reset()
 })

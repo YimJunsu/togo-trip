@@ -248,14 +248,23 @@ create table if not exists public.trips (
   -- 정산을 확정하면(settle_trip) 찍힌다. 혼자 간 여행·지출 없는 방은 정산을 확정할
   -- 수 없어서 settled_at과 따로 둔다.
   finished_at          timestamptz,
+  -- 방 전체 예산(원). null이면 정하지 않음. 정산 계산의 입력이 아니고, 남은 돈은
+  -- 저장하지 않고 화면이 지출 합계로 계산한다. 상한은 lib/budget/budget.ts의 MAX_BUDGET.
+  budget               integer
+    constraint trips_budget_range check (budget is null or (budget > 0 and budget <= 1000000000)),
   created_at           timestamptz not null default now(),
   constraint trips_date_order check (end_date >= start_date)
 );
 
--- 나중에 추가된 컬럼 (0012). create table은 표가 있으면 통째로 건너뛰므로 따로 보강한다.
+-- 나중에 추가된 컬럼 (0012·0013). create table은 표가 있으면 통째로 건너뛰므로 따로 보강한다.
 alter table public.trips
   add column if not exists region_code text,
-  add column if not exists finished_at timestamptz;
+  add column if not exists finished_at timestamptz,
+  add column if not exists budget      integer;
+alter table public.trips drop constraint if exists trips_budget_range;
+alter table public.trips
+  add constraint trips_budget_range
+  check (budget is null or (budget > 0 and budget <= 1000000000));
 alter table public.trips drop constraint if exists trips_region_code_format;
 alter table public.trips
   add constraint trips_region_code_format
@@ -514,7 +523,8 @@ create policy "방장만 여행방 수정" on public.trips
 -- anon까지 거두는 건, 지금 정책이 auth.uid()로 걸러 준다는 사실에 기대지 않기 위해서다.
 revoke update on public.trips from authenticated, anon;
 -- finished_at도 같은 이유로 뺀다 — finish_trip/unfinish_trip RPC로만 바뀐다.
-grant  update (name, region, region_code, start_date, end_date, cover_theme, driver_discount_rate)
+-- budget은 방장이 직접 고친다. 위 정책이 확정된 방을 막아 확정 뒤엔 예산도 잠긴다.
+grant  update (name, region, region_code, start_date, end_date, cover_theme, driver_discount_rate, budget)
   on public.trips to authenticated;
 
 -- trip_members --------------------------------------------------------------
