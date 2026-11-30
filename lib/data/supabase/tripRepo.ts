@@ -4,6 +4,7 @@ import {
   InvalidInviteCodeError,
   MemberHasExpensesError,
   TripAlreadySettledError,
+  TripNotStartedError,
   type TripRepository,
 } from '../repositories'
 import type { DestinationTheme, Member, Trip } from '../types'
@@ -13,6 +14,7 @@ type TripRow = {
   id: string
   name: string
   region: string
+  region_code: string | null
   start_date: string
   end_date: string
   invite_code: string
@@ -20,6 +22,7 @@ type TripRow = {
   cover_theme: string
   driver_discount_rate: number
   settled_at: string | null
+  finished_at: string | null
 }
 
 type MemberRow = {
@@ -39,6 +42,7 @@ function toTrip(row: TripRow): Trip {
     id: row.id,
     name: row.name,
     region: row.region,
+    regionCode: row.region_code,
     startDate: row.start_date,
     endDate: row.end_date,
     inviteCode: row.invite_code,
@@ -47,6 +51,7 @@ function toTrip(row: TripRow): Trip {
     // numeric은 postgres-js가 문자열로 줄 수 있다. 계산에 쓰이므로 반드시 수로 만든다.
     driverDiscountRate: Number(row.driver_discount_rate),
     settledAt: row.settled_at,
+    finishedAt: row.finished_at,
   }
 }
 
@@ -114,6 +119,7 @@ export const supabaseTripRepo: TripRepository = {
       const { data, error } = await supabase.rpc('create_trip', {
         check_name: input.name,
         check_region: input.region,
+        check_region_code: input.regionCode,
         check_start_date: input.startDate,
         check_end_date: input.endDate,
         check_cover_theme: input.coverTheme,
@@ -231,6 +237,7 @@ export const supabaseTripRepo: TripRepository = {
       .update({
         name: input.name,
         region: input.region,
+        region_code: input.regionCode,
         start_date: input.startDate,
         end_date: input.endDate,
         cover_theme: input.coverTheme,
@@ -246,6 +253,46 @@ export const supabaseTripRepo: TripRepository = {
       throw new Error('여행방을 수정할 권한이 없습니다.')
     }
     return toTrip(data[0])
+  },
+
+  async finish(tripId) {
+    const supabase = await createSupabaseServerClient()
+    // finished_at은 직접 PATCH할 수 없다(컬럼 grant에서 뺐다). 출발일 검사와 «처음
+    // 시각 지키기»를 RPC가 한 트랜잭션에서 본다.
+    const { error } = await supabase.rpc('finish_trip', {
+      check_trip_id: tripId,
+    })
+    if (error) {
+      if (error.message.includes('TRIP_NOT_STARTED')) {
+        throw new TripNotStartedError()
+      }
+      if (error.message.includes('TRIP_NOT_FOUND')) {
+        throw new Error('여행방을 찾을 수 없습니다.')
+      }
+      throw error
+    }
+    const trip = await this.get(tripId)
+    if (!trip) throw new Error('여행방을 찾을 수 없습니다.')
+    return trip
+  },
+
+  async unfinish(tripId) {
+    const supabase = await createSupabaseServerClient()
+    const { error } = await supabase.rpc('unfinish_trip', {
+      check_trip_id: tripId,
+    })
+    if (error) {
+      if (error.message.includes('TRIP_ALREADY_SETTLED')) {
+        throw new TripAlreadySettledError()
+      }
+      if (error.message.includes('TRIP_NOT_FOUND')) {
+        throw new Error('여행방을 찾을 수 없습니다.')
+      }
+      throw error
+    }
+    const trip = await this.get(tripId)
+    if (!trip) throw new Error('여행방을 찾을 수 없습니다.')
+    return trip
   },
 
   async leaveTrip(tripId, userId) {

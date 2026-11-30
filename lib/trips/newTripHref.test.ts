@@ -15,6 +15,14 @@ test('지역·이름·테마를 쿼리로 싣는다', () => {
   assert.equal(url.searchParams.get('theme'), 'sea')
 })
 
+test('다트 결과는 시군구 코드를 싣는다', () => {
+  const url = new URL(
+    newTripHref({ name: '강릉 여행', regionCode: '32030' }),
+    'https://togo-trip.com',
+  )
+  assert.equal(url.searchParams.get('regionCode'), '32030')
+})
+
 test('빈 값은 싣지 않는다', () => {
   assert.equal(newTripHref({}), '/trips/new')
   assert.equal(

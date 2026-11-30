@@ -69,7 +69,6 @@ export const requestRepo: RequestRepository = useSupabase
 export const attractionRepo: AttractionRepository = useSupabase
   ? supabaseAttractionRepo
   : mockAttractionRepo
-
 export {
   DuplicateEmailError,
   HostCannotLeaveError,
@@ -77,4 +76,5 @@ export {
   InvalidInviteCodeError,
   MemberHasExpensesError,
   TripAlreadySettledError,
+  TripNotStartedError,
 } from './repositories'

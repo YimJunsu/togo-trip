@@ -4,6 +4,7 @@ import { CaretLeftIcon } from '@phosphor-icons/react/dist/ssr'
 import { TripForm } from '@/components/dashboard/TripForm'
 import { requireMemberPage } from '@/lib/auth/session'
 import { tripRepo } from '@/lib/data'
+import { SIGUNGU_OPTIONS, guessSigunguCode } from '@/lib/geo/sigungu'
 import { pageMetadata } from '@/lib/seo/metadata'
 import type { PageProps } from '@/lib/types/page'
 
@@ -66,11 +67,14 @@ export default async function EditTripPage({
           tripId={tripId}
           defaults={{
             name: trip.name,
-            region: trip.region,
+            // 코드가 생기기 전에 만든 방은 지역 글자로 짐작해 미리 골라 둔다.
+            regionCode:
+              trip.regionCode ?? guessSigunguCode(trip.region) ?? undefined,
             startDate: trip.startDate,
             endDate: trip.endDate,
             coverTheme: trip.coverTheme,
           }}
+          sigunguOptions={SIGUNGU_OPTIONS}
         />
       )}
     </div>

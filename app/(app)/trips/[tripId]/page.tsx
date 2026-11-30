@@ -5,9 +5,11 @@ import { PassShareButton } from '@/components/boarding-pass/PassShareButton'
 import { TripPass } from '@/components/boarding-pass/TripPass'
 import { RefreshOnFocus } from '@/components/dashboard/RefreshOnFocus'
 import { TripDetailTabs } from '@/components/dashboard/TripDetailTabs'
+import { TripFinishCard } from '@/components/dashboard/TripFinishCard'
 import { itineraryRepo, settlementRepo, tripRepo } from '@/lib/data'
 import { requireMemberPage } from '@/lib/auth/session'
 import { previewSettlement } from '@/lib/settlements/actions'
+import { tripPhase } from '@/lib/trips/finish'
 import { pageMetadata } from '@/lib/seo/metadata'
 import type { PageProps } from '@/lib/types/page'
 
@@ -59,6 +61,8 @@ export default async function TripDetailPage({
   // 확정 후엔 멤버 구성도 계산의 전제라 지출·운전자와 함께 잠근다.
   const canLeave = !trip.settledAt && meMember?.role === 'member'
 
+  const now = new Date()
+
   return (
     <div className="flex flex-col gap-6">
       {/* 남이 참여하거나 지출을 넣은 걸 새로고침 없이 본다. */}
@@ -75,9 +79,12 @@ export default async function TripDetailPage({
       */}
       <TripPass
         trip={trip}
-        today={new Date()}
+        today={now}
         headingLevel={1}
-        stampLabel={trip.settledAt ? 'SETTLED' : undefined}
+        // 마무리는 «도착»이다. 확정은 그 위에 정산까지 끝난 상태라 SETTLED가 이긴다.
+        stampLabel={
+          trip.settledAt ? 'SETTLED' : trip.finishedAt ? 'ARRIVED' : undefined
+        }
         // 확정된 방은 새로 참여할 수 없다(join이 «이미 정산이 끝난 여행방»으로 거절).
         // 초대 버튼을 남겨 두면 받은 친구가 그 거절만 보게 된다.
         action={
@@ -102,6 +109,15 @@ export default async function TripDetailPage({
           여행 정보 고치기
         </Link>
       ) : null}
+
+      <TripFinishCard
+        tripId={tripId}
+        phase={tripPhase(trip, now)}
+        finishedAt={trip.finishedAt}
+        isHost={meMember?.role === 'host'}
+        isSettled={Boolean(trip.settledAt)}
+        hasRegionCode={Boolean(trip.regionCode)}
+      />
 
       <TripDetailTabs
         trip={trip}

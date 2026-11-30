@@ -5,10 +5,12 @@ import { requireHost, requireUser } from '@/lib/auth/session'
 import {
   InvalidInviteCodeError,
   TripAlreadySettledError,
+  TripNotStartedError,
   itineraryRepo,
   tripRepo,
 } from '@/lib/data'
 import type { Member, Trip } from '@/lib/data/types'
+import { findSigungu, sigunguLabel } from '@/lib/geo/sigungu'
 import { countItemsOutsideRange, validateTripInput } from '@/lib/trips/validate'
 
 export type TripFormState = {
@@ -28,14 +30,22 @@ function field(formData: FormData, key: string): string {
   return typeof value === 'string' ? value : ''
 }
 
+function resolveRegion(code: string): string | null {
+  const option = findSigungu(code)
+  return option ? sigunguLabel(option) : null
+}
+
 function readTripForm(formData: FormData) {
-  return validateTripInput({
-    name: field(formData, 'name'),
-    region: field(formData, 'region'),
-    startDate: field(formData, 'startDate'),
-    endDate: field(formData, 'endDate'),
-    coverTheme: field(formData, 'coverTheme'),
-  })
+  return validateTripInput(
+    {
+      name: field(formData, 'name'),
+      regionCode: field(formData, 'regionCode'),
+      startDate: field(formData, 'startDate'),
+      endDate: field(formData, 'endDate'),
+      coverTheme: field(formData, 'coverTheme'),
+    },
+    resolveRegion,
+  )
 }
 
 export async function createTripAction(
@@ -92,6 +102,38 @@ export async function updateTripAction(
     throw error
   }
   redirect(`/trips/${tripId}`)
+}
+
+export type FinishResult = { trip?: Trip; message?: string }
+
+/**
+ * 여행 마무리. 방장만. 다녀온 곳 지도가 이 표시를 보고 칠한다.
+ * 출발 전이면 거절한다 — 버튼은 출발일부터 보이지만, 날짜가 바뀌는 순간 열어 둔 화면이나
+ * 직접 호출은 그 게이트를 거치지 않는다 (CONVENTIONS §5).
+ */
+export async function finishTripAction(tripId: string): Promise<FinishResult> {
+  await requireHost(tripId)
+  try {
+    return { trip: await tripRepo.finish(tripId) }
+  } catch (error) {
+    if (error instanceof TripNotStartedError) return { message: error.message }
+    throw error
+  }
+}
+
+/** 마무리 취소. 방장만. 정산이 확정된 방은 확정부터 풀어야 한다. */
+export async function unfinishTripAction(
+  tripId: string,
+): Promise<FinishResult> {
+  await requireHost(tripId)
+  try {
+    return { trip: await tripRepo.unfinish(tripId) }
+  } catch (error) {
+    if (error instanceof TripAlreadySettledError) {
+      return { message: '정산이 확정된 여행은 정산을 먼저 취소해야 합니다.' }
+    }
+    throw error
+  }
 }
 
 /**

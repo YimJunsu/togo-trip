@@ -2,7 +2,7 @@ import type { DestinationTheme } from '@/lib/data/types'
 import { THEME_ORDER } from '@/lib/utils/labels'
 import { listTripDays } from '@/lib/utils/days'
 
-/** 이름·지역 상한. 여행권(보딩패스) 한 줄에 들어가는 길이로 잡았다. */
+/** 이름 상한. 여행권(보딩패스) 한 줄에 들어가는 길이로 잡았다. */
 export const TRIP_TEXT_MAX = 30
 
 /**
@@ -15,7 +15,9 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 export type TripInputValues = {
   name: string
+  /** 표시용 글자. 코드에서 만든다 — 손으로 적은 글자와 코드가 어긋날 수 없게. */
   region: string
+  regionCode: string
   startDate: string
   endDate: string
   coverTheme: DestinationTheme
@@ -27,18 +29,30 @@ export type TripInputResult = {
 }
 
 /**
+ * 시군구 코드 → 표시 글자. 없는 코드면 null. 지도 JSON이 커서 이 파일이 직접
+ * import하지 않고 호출부(서버 액션)가 lib/geo/sigungu.ts를 넘긴다 — 이 파일은
+ * 클라이언트 폼도 상수를 읽으러 import한다.
+ */
+export type ResolveRegion = (code: string) => string | null
+
+/**
  * 여행방 만들기·고치기가 같이 쓰는 검증. 규칙을 두 액션에 따로 적으면 반드시
  * 갈라진다 (CONVENTIONS §5).
  */
-export function validateTripInput(raw: {
-  name: string
-  region: string
-  startDate: string
-  endDate: string
-  coverTheme: string
-}): TripInputResult {
+export function validateTripInput(
+  raw: {
+    name: string
+    regionCode: string
+    startDate: string
+    endDate: string
+    coverTheme: string
+  },
+  resolveRegion: ResolveRegion,
+): TripInputResult {
   const name = raw.name.trim()
-  const region = raw.region.trim()
+  const regionCode = raw.regionCode.trim()
+  // 폼 값은 누구나 조작할 수 있다 — 목록에 없는 코드는 고르지 않은 것과 같다.
+  const region = regionCode ? resolveRegion(regionCode) : null
   const startDate = raw.startDate.trim()
   const endDate = raw.endDate.trim()
   // 폼 값은 누구나 조작할 수 있다 — 목록에 없는 테마는 'sea'로 되돌린다.
@@ -52,9 +66,7 @@ export function validateTripInput(raw: {
   if (!name) errors.name = '이름은 있어야 합니다.'
   else if (name.length > TRIP_TEXT_MAX)
     errors.name = `이름은 ${TRIP_TEXT_MAX}자까지입니다.`
-  if (!region) errors.region = '어디로 가는지는 정해야 합니다.'
-  else if (region.length > TRIP_TEXT_MAX)
-    errors.region = `지역은 ${TRIP_TEXT_MAX}자까지입니다.`
+  if (!region) errors.regionCode = '어디로 가는지 시군구까지 골라 주세요.'
 
   const startOk =
     ISO_DATE.test(startDate) && !Number.isNaN(Date.parse(startDate))
@@ -70,7 +82,14 @@ export function validateTripInput(raw: {
   }
 
   return {
-    values: { name, region, startDate, endDate, coverTheme },
+    values: {
+      name,
+      region: region ?? '',
+      regionCode: region ? regionCode : '',
+      startDate,
+      endDate,
+      coverTheme,
+    },
     errors,
   }
 }

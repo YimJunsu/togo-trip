@@ -3,8 +3,10 @@
 import { useActionState, useState } from 'react'
 import { ActionButton } from '@/components/dashboard/ActionButton'
 import { FilterChip } from '@/components/dashboard/FilterChip'
+import { RegionPicker } from '@/components/dashboard/RegionPicker'
 import { TextField } from '@/components/dashboard/TextField'
 import type { DestinationTheme } from '@/lib/data/types'
+import type { SigunguOption } from '@/lib/geo/sigungu'
 import {
   createTripAction,
   updateTripAction,
@@ -18,7 +20,7 @@ const EMPTY: TripFormState = {}
 /** 폼에 미리 채워 둘 값. 만들기는 여행지 뽑기 결과에서, 고치기는 지금 방에서 온다. */
 export type TripFormDefaults = {
   name?: string
-  region?: string
+  regionCode?: string
   startDate?: string
   endDate?: string
   coverTheme?: DestinationTheme
@@ -31,10 +33,12 @@ export type TripFormDefaults = {
 export function TripForm({
   tripId,
   defaults = {},
+  sigunguOptions,
 }: {
   /** 있으면 고치기, 없으면 만들기. */
   tripId?: string
   defaults?: TripFormDefaults
+  sigunguOptions: readonly SigunguOption[]
 }) {
   const action = tripId ? updateTripAction.bind(null, tripId) : createTripAction
   const [state, formAction, isPending] = useActionState(action, EMPTY)
@@ -57,14 +61,10 @@ export function TripForm({
         maxLength={TRIP_TEXT_MAX}
         error={errors.name}
       />
-      <TextField
-        label="지역"
-        name="region"
-        defaultValue={values.region ?? defaults.region}
-        hint="국내만 됩니다."
-        placeholder="강원 강릉"
-        maxLength={TRIP_TEXT_MAX}
-        error={errors.region}
+      <RegionPicker
+        options={sigunguOptions}
+        defaultCode={values.regionCode || defaults.regionCode}
+        error={errors.regionCode}
       />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <TextField

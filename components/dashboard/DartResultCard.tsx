@@ -81,7 +81,7 @@ export function DartResultCard({
           <Link
             href={newTripHref({
               name: `${region.name} 여행`,
-              region: `${region.province} ${region.name}`,
+              regionCode: region.code,
             })}
             className={actionButtonClass({
               tone: 'quiet',

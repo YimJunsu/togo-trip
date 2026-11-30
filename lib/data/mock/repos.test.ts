@@ -16,6 +16,7 @@ import {
   HostCannotLeaveError,
   MemberHasExpensesError,
   TripAlreadySettledError,
+  TripNotStartedError,
 } from '../repositories.ts'
 import { mockExpenseRepo } from './expenseRepo.ts'
 import { mockSettlementRepo } from './settlementRepo.ts'
@@ -55,6 +56,8 @@ async function reset() {
     })
   }
   findTrip(TRIP)!.driverDiscountRate = 0.2
+  // unsettle은 마무리를 되돌리지 않는다 — 확정으로 찍힌 마무리도 여기서 지운다.
+  findTrip(TRIP)!.finishedAt = null
 }
 
 /** 확정 상태로 만들고 그 방의 trip을 돌려준다. */
@@ -206,6 +209,7 @@ test('확정된 방의 이름·날짜는 바꿀 수 없다', async () => {
       mockTripRepo.update(TRIP, {
         name: '바뀐 이름',
         region: trip.region,
+        regionCode: trip.regionCode ?? '',
         startDate: trip.startDate,
         endDate: trip.endDate,
         coverTheme: trip.coverTheme,
@@ -221,7 +225,8 @@ test('확정 전에는 이름·지역·날짜·테마를 고치고 초대코드�
   try {
     const updated = await mockTripRepo.update(TRIP, {
       name: '경주 다시',
-      region: '경북 경주',
+      region: '경북 경주시',
+      regionCode: '37020',
       startDate: '2026-10-24',
       endDate: '2026-10-25',
       coverTheme: 'healing',
@@ -403,12 +408,71 @@ test('listMine은 본인이 보낸 요청만 최신순으로 준다', async () =
   const { mockRequestRepo } = await import('./requestRepo.ts')
   const me = { id: 'req-test-me', name: '나', email: 'me@example.com' }
   const other = { id: 'req-test-other', name: '남', email: 'other@example.com' }
-  const first = await mockRequestRepo.create({ author: me, kind: 'bug', content: '첫 번째 요청입니다.' })
-  await mockRequestRepo.create({ author: other, kind: 'other', content: '남이 보낸 요청입니다.' })
+  const first = await mockRequestRepo.create({
+    author: me,
+    kind: 'bug',
+    content: '첫 번째 요청입니다.',
+  })
+  await mockRequestRepo.create({
+    author: other,
+    kind: 'other',
+    content: '남이 보낸 요청입니다.',
+  })
   // createdAt은 밀리초 해상도다. 두 요청이 같은 밀리초에 찍히면 순서를 못 가른다.
   await new Promise((resolve) => setTimeout(resolve, 5))
-  const second = await mockRequestRepo.create({ author: me, kind: 'feature', content: '두 번째 요청입니다.' })
+  const second = await mockRequestRepo.create({
+    author: me,
+    kind: 'feature',
+    content: '두 번째 요청입니다.',
+  })
 
   const mine = await mockRequestRepo.listMine(me.id)
-  assert.deepEqual(mine.map((r) => r.id), [second.id, first.id])
+  assert.deepEqual(
+    mine.map((r) => r.id),
+    [second.id, first.id],
+  )
+})
+
+// ── 여행 마무리 ──────────────────────────────────────────────────────────────
+
+test('마무리하면 finishedAt이 찍히고, 다시 눌러도 처음 시각을 지킨다', async () => {
+  await reset()
+  const first = (await mockTripRepo.finish(TRIP)).finishedAt
+  assert.ok(first)
+  // 밀리초 해상도라 두 호출 사이에 시계를 넘긴다 (CONVENTIONS §7 온보딩 시각 테스트).
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  assert.equal((await mockTripRepo.finish(TRIP)).finishedAt, first)
+  assert.equal((await mockTripRepo.unfinish(TRIP)).finishedAt, null)
+})
+
+test('출발 전 여행은 마무리할 수 없다', async () => {
+  await reset()
+  const trip = findTrip(TRIP)!
+  const original = trip.startDate
+  trip.startDate = '2999-01-01'
+  try {
+    await assert.rejects(() => mockTripRepo.finish(TRIP), TripNotStartedError)
+    assert.equal(trip.finishedAt, null)
+  } finally {
+    trip.startDate = original
+  }
+})
+
+test('정산 확정이 마무리도 찍고, 확정된 방은 마무리를 취소할 수 없다', async () => {
+  const trip = await settled()
+  assert.equal(trip.finishedAt, trip.settledAt)
+  await assert.rejects(
+    () => mockTripRepo.unfinish(TRIP),
+    TripAlreadySettledError,
+  )
+  await reset()
+})
+
+test('먼저 마무리한 방을 확정하면 마무리 시각은 그대로다', async () => {
+  await reset()
+  const finishedAt = (await mockTripRepo.finish(TRIP)).finishedAt
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await mockSettlementRepo.settle(TRIP, transfers)
+  assert.equal(findTrip(TRIP)!.finishedAt, finishedAt)
+  await reset()
 })

@@ -8,6 +8,7 @@ function trip(id: string, startDate: string, endDate: string): Trip {
     id,
     name: id,
     region: '강원',
+    regionCode: null,
     startDate,
     endDate,
     inviteCode: 'ABC123',
@@ -15,6 +16,7 @@ function trip(id: string, startDate: string, endDate: string): Trip {
     coverTheme: 'sea',
     driverDiscountRate: 0.2,
     settledAt: null,
+    finishedAt: null,
   }
 }
 

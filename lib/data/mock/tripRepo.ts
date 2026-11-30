@@ -3,9 +3,11 @@ import {
   InvalidInviteCodeError,
   MemberHasExpensesError,
   TripAlreadySettledError,
+  TripNotStartedError,
   type TripRepository,
 } from '../repositories'
 import type { Trip } from '../types'
+import { hasTripStarted } from '@/lib/trips/finish'
 import { findTrip, store } from './store'
 
 const INVITE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -48,6 +50,7 @@ export const mockTripRepo: TripRepository = {
       createdBy: userId,
       driverDiscountRate: 0.2,
       settledAt: null,
+      finishedAt: null,
     }
     store.trips.push(trip)
     store.members.push({
@@ -66,9 +69,29 @@ export const mockTripRepo: TripRepository = {
     if (trip.settledAt) throw new TripAlreadySettledError()
     trip.name = input.name
     trip.region = input.region
+    trip.regionCode = input.regionCode
     trip.startDate = input.startDate
     trip.endDate = input.endDate
     trip.coverTheme = input.coverTheme
+    return trip
+  },
+
+  async finish(tripId) {
+    const trip = findTrip(tripId)
+    if (!trip) throw new Error('여행방을 찾을 수 없습니다.')
+    // finish_trip RPC와 같은 기준(KST 날짜)이다.
+    if (!hasTripStarted(trip.startDate, new Date())) {
+      throw new TripNotStartedError()
+    }
+    trip.finishedAt ??= new Date().toISOString()
+    return trip
+  },
+
+  async unfinish(tripId) {
+    const trip = findTrip(tripId)
+    if (!trip) throw new Error('여행방을 찾을 수 없습니다.')
+    if (trip.settledAt) throw new TripAlreadySettledError()
+    trip.finishedAt = null
     return trip
   },
 

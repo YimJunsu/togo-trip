@@ -218,7 +218,13 @@ grant execute on function public.email_taken(text) to anon, authenticated;
 create table if not exists public.trips (
   id                   uuid primary key default gen_random_uuid(),
   name                 text not null,
+  -- 표시용 지역 글자. 코드에서 만들지만(lib/geo/sigungu.ts) 코드가 없던 시절의 방도 있어
+  -- 따로 남긴다.
   region               text not null,
+  -- korea-sigungu.json의 5자리 시군구 코드. 다녀온 곳 지도가 이 값으로 칠한다.
+  -- null은 코드가 생기기 전에 만든 방에서 지역 글자로 시군구를 특정하지 못한 경우다.
+  region_code          text
+    constraint trips_region_code_format check (region_code is null or region_code ~ '^[0-9]{5}$'),
   start_date           date not null,
   end_date             date not null,
   invite_code          text not null unique,
@@ -238,9 +244,22 @@ create table if not exists public.trips (
     check (driver_discount_rate >= 0 and driver_discount_rate <= 0.5),
   -- null이면 진행 중. 값이 있으면 아래 RLS가 지출 쓰기를 전부 막는다.
   settled_at           timestamptz,
+  -- null이면 아직 다녀오지 않은 여행. 방장이 «여행 마무리»를 누르거나(finish_trip)
+  -- 정산을 확정하면(settle_trip) 찍힌다. 혼자 간 여행·지출 없는 방은 정산을 확정할
+  -- 수 없어서 settled_at과 따로 둔다.
+  finished_at          timestamptz,
   created_at           timestamptz not null default now(),
   constraint trips_date_order check (end_date >= start_date)
 );
+
+-- 나중에 추가된 컬럼 (0012). create table은 표가 있으면 통째로 건너뛰므로 따로 보강한다.
+alter table public.trips
+  add column if not exists region_code text,
+  add column if not exists finished_at timestamptz;
+alter table public.trips drop constraint if exists trips_region_code_format;
+alter table public.trips
+  add constraint trips_region_code_format
+  check (region_code is null or region_code ~ '^[0-9]{5}$');
 
 -- 6) trip_members -----------------------------------------------------------
 create table if not exists public.trip_members (
@@ -494,7 +513,8 @@ create policy "방장만 여행방 수정" on public.trips
 -- RLS는 어느 행인지만 제한할 뿐 어느 컬럼인지는 제한하지 못해 정책만으로는 부족하다.
 -- anon까지 거두는 건, 지금 정책이 auth.uid()로 걸러 준다는 사실에 기대지 않기 위해서다.
 revoke update on public.trips from authenticated, anon;
-grant  update (name, region, start_date, end_date, cover_theme, driver_discount_rate)
+-- finished_at도 같은 이유로 뺀다 — finish_trip/unfinish_trip RPC로만 바뀐다.
+grant  update (name, region, region_code, start_date, end_date, cover_theme, driver_discount_rate)
   on public.trips to authenticated;
 
 -- trip_members --------------------------------------------------------------
@@ -809,9 +829,14 @@ $$;
 -- 멤버 없는 trip 행이 남았다 — list()는 trip_members로 join해서 이 방을 보여주지
 -- 못하고, trips엔 DELETE 정책이 없어 앱 안에서 지울 수도 없었다. add_expense와
 -- 같은 이유로 RPC 하나로 묶는다.
+-- 0012에서 region_code 인자가 늘었다. 인자 목록이 다르면 create or replace가 기존
+-- 함수를 고치지 않고 오버로드를 하나 더 만들므로 옛 7인자 버전을 먼저 지운다.
+drop function if exists public.create_trip(text, text, date, date, text, text, text);
+
 create or replace function public.create_trip(
   check_name         text,
   check_region       text,
+  check_region_code  text,
   check_start_date   date,
   check_end_date     date,
   check_cover_theme  text,
@@ -839,10 +864,10 @@ begin
   -- 호출부(supabaseTripRepo.create)의 재시도 루프가 계속 동작한다 — 여기서
   -- 잡아버리면 호출부가 재시도할 신호를 잃는다.
   insert into public.trips (
-    name, region, start_date, end_date, cover_theme, invite_code, created_by
+    name, region, region_code, start_date, end_date, cover_theme, invite_code, created_by
   )
   values (
-    check_name, check_region, check_start_date, check_end_date,
+    check_name, check_region, check_region_code, check_start_date, check_end_date,
     check_cover_theme, check_invite_code, auth.uid()
   )
   returning id into new_trip_id;
@@ -910,7 +935,11 @@ begin
     );
   end loop;
 
-  update public.trips set settled_at = now() where id = check_trip_id;
+  -- 확정은 곧 다녀왔다는 뜻이다. 먼저 마무리해 둔 방이면 그 시각을 지킨다.
+  update public.trips
+     set settled_at  = now(),
+         finished_at = coalesce(finished_at, now())
+   where id = check_trip_id;
 
   -- types.ts 의 "정산 완료 시 +1. 증가 로직은 아직 없다" 주석이 가리키던 자리다.
   update public.profiles set completed_trip_count = completed_trip_count + 1
@@ -952,6 +981,63 @@ begin
    where id in (
      select user_id from public.trip_members where trip_id = check_trip_id
    );
+end;
+$$;
+
+-- 여행 마무리. 방장만, 출발일(KST)이 지난 방만. 이미 마무리했으면 아무것도 하지 않는다 —
+-- 두 번 눌러도 처음 시각이 남는다.
+create or replace function public.finish_trip(check_trip_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  locked_start_date date;
+begin
+  if not public.is_trip_host(check_trip_id) then
+    raise exception 'NOT_TRIP_HOST';
+  end if;
+
+  select start_date into locked_start_date
+    from public.trips where id = check_trip_id for update;
+  if not found then
+    raise exception 'TRIP_NOT_FOUND';
+  end if;
+
+  -- 서버 시계는 UTC다. 한국 자정~09시 사이에 출발한 여행을 «아직 안 떠남»으로 보지
+  -- 않도록 날짜를 Asia/Seoul에서 자른다 (lib/trips/finish.ts와 같은 기준).
+  if (now() at time zone 'Asia/Seoul')::date < locked_start_date then
+    raise exception 'TRIP_NOT_STARTED';
+  end if;
+
+  update public.trips
+     set finished_at = coalesce(finished_at, now())
+   where id = check_trip_id;
+end;
+$$;
+
+-- 마무리 취소. 정산이 확정된 방은 취소할 수 없다 — 확정이 곧 «다녀왔다»의 증거라서다.
+-- 확정부터 풀어야 한다.
+create or replace function public.unfinish_trip(check_trip_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  locked_settled_at timestamptz;
+begin
+  if not public.is_trip_host(check_trip_id) then
+    raise exception 'NOT_TRIP_HOST';
+  end if;
+
+  select settled_at into locked_settled_at
+    from public.trips where id = check_trip_id for update;
+  if not found then
+    raise exception 'TRIP_NOT_FOUND';
+  end if;
+  if locked_settled_at is not null then
+    raise exception 'TRIP_ALREADY_SETTLED';
+  end if;
+
+  update public.trips set finished_at = null where id = check_trip_id;
 end;
 $$;
 
@@ -1042,9 +1128,11 @@ $$;
 revoke execute on function public.join_trip_by_code(text, text)                    from anon;
 revoke execute on function public.add_expense(uuid, uuid, integer, text, text, uuid[]) from anon;
 revoke execute on function public.remove_expense(uuid)                             from anon;
-revoke execute on function public.create_trip(text, text, date, date, text, text, text) from anon;
+revoke execute on function public.create_trip(text, text, text, date, date, text, text, text) from anon;
 revoke execute on function public.settle_trip(uuid, jsonb)                         from anon;
 revoke execute on function public.unsettle_trip(uuid)                              from anon;
+revoke execute on function public.finish_trip(uuid)                                from anon;
+revoke execute on function public.unfinish_trip(uuid)                              from anon;
 revoke execute on function public.leave_trip(uuid, uuid)                           from public;
 revoke execute on function public.leave_trip(uuid, uuid)                           from anon;
 
@@ -1052,10 +1140,12 @@ grant execute on function public.join_trip_by_code(text, text) to authenticated;
 grant execute on function public.add_expense(uuid, uuid, integer, text, text, uuid[])
   to authenticated;
 grant execute on function public.remove_expense(uuid)         to authenticated;
-grant execute on function public.create_trip(text, text, date, date, text, text, text)
+grant execute on function public.create_trip(text, text, text, date, date, text, text, text)
   to authenticated;
 grant execute on function public.settle_trip(uuid, jsonb)     to authenticated;
 grant execute on function public.unsettle_trip(uuid)          to authenticated;
+grant execute on function public.finish_trip(uuid)            to authenticated;
+grant execute on function public.unfinish_trip(uuid)          to authenticated;
 grant execute on function public.leave_trip(uuid, uuid)       to authenticated;
 
 -- create_request ------------------------------------------------------------

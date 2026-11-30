@@ -62,7 +62,13 @@ export type Account = Profile & { passwordHash: string }
 export type Trip = {
   id: string
   name: string
+  /** 표시용 지역 글자. 새 방은 regionCode에서 만든다 (lib/geo/sigungu.ts). */
   region: string
+  /**
+   * 시군구 5자리 코드. 다녀온 곳 지도가 이 값으로 칠한다. null은 코드가 생기기 전에
+   * 만든 방에서 지역 글자로 시군구를 특정하지 못한 경우다 — 방장이 고치기에서 고른다.
+   */
+  regionCode: string | null
   startDate: string
   endDate: string
   inviteCode: string
@@ -72,6 +78,11 @@ export type Trip = {
   driverDiscountRate: number
   /** null이면 진행 중. 값이 있으면 잠겨서 지출을 고칠 수 없다. */
   settledAt: string | null
+  /**
+   * null이면 아직 다녀오지 않은 여행. 방장의 «여행 마무리» 또는 정산 확정이 찍는다.
+   * 혼자 간 여행·지출 없는 방은 정산을 확정할 수 없어 settledAt과 따로 둔다.
+   */
+  finishedAt: string | null
 }
 
 export type Member = {

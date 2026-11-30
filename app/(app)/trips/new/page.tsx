@@ -1,6 +1,11 @@
 import { TripForm } from '@/components/dashboard/TripForm'
 import { requireUser } from '@/lib/auth/session'
 import type { DestinationTheme } from '@/lib/data/types'
+import {
+  SIGUNGU_OPTIONS,
+  findSigungu,
+  guessSigunguCode,
+} from '@/lib/geo/sigungu'
 import { pageMetadata } from '@/lib/seo/metadata'
 import { THEME_ORDER } from '@/lib/utils/labels'
 
@@ -28,9 +33,17 @@ export default async function NewTripPage({
   // 뽑은 곳을 다시 손으로 옮겨 적게 하면 뽑기와 여행방이 이어지지 않는다.
   const params = await searchParams
   const theme = pick(params.theme, 20)
+  // 다트는 시군구 코드를 준다. 조건 뽑기 여행지는 코드가 없어(«부산 해운대») 글자로
+  // 짐작해 보고, 확실하지 않으면 비워 둔다 — 방장이 고른다.
+  const code = pick(params.regionCode, 5)
+  const region = pick(params.region, 40)
+  const regionCode =
+    (code && findSigungu(code)?.code) ||
+    (region ? guessSigunguCode(region) : null) ||
+    undefined
   const defaults = {
     name: pick(params.name, 40),
-    region: pick(params.region, 40),
+    regionCode,
     coverTheme: (THEME_ORDER as readonly string[]).includes(theme ?? '')
       ? (theme as DestinationTheme)
       : undefined,
@@ -43,12 +56,12 @@ export default async function NewTripPage({
           여행방 만들기
         </h1>
         <p className="text-muted mt-1 text-sm">
-          만들면 초대코드가 바로 나옵니다. 이름·지역·날짜는 만든 뒤엔 바꿀 수
-          없으니 한 번 더 확인하세요.
+          만들면 초대코드가 바로 나옵니다. 이름·지역·날짜는 정산을 확정하기
+          전까지 방장이 고칠 수 있습니다.
         </p>
       </header>
 
-      <TripForm defaults={defaults} />
+      <TripForm defaults={defaults} sigunguOptions={SIGUNGU_OPTIONS} />
     </div>
   )
 }

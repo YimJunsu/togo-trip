@@ -6,7 +6,10 @@ import type { DestinationTheme } from '@/lib/data/types'
  */
 export function newTripHref(input: {
   name?: string
+  /** 표시 글자. 코드가 없을 때 /trips/new가 시군구를 짐작하는 데 쓴다. */
   region?: string
+  /** 시군구 5자리. 다트처럼 정확히 아는 곳이면 이걸 싣는다. */
+  regionCode?: string
   theme?: DestinationTheme
 }): string {
   const params = new URLSearchParams()

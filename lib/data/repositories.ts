@@ -29,6 +29,7 @@ import type { SettleTransfer } from '@/lib/settle/settle'
 export type CreateTripInput = {
   name: string
   region: string
+  regionCode: string
   startDate: string
   endDate: string
   coverTheme: Trip['coverTheme']
@@ -98,6 +99,14 @@ export class MemberHasExpensesError extends Error {
   constructor() {
     super('지출 내역이 있어 여행방에서 뺄 수 없습니다.')
     this.name = 'MemberHasExpensesError'
+  }
+}
+
+/** 아직 출발하지 않은 여행을 마무리하려 했다. 날짜는 KST로 자른다. */
+export class TripNotStartedError extends Error {
+  constructor() {
+    super('아직 떠나지 않은 여행은 마무리할 수 없습니다.')
+    this.name = 'TripNotStartedError'
   }
 }
 
@@ -171,6 +180,13 @@ export interface TripRepository {
    * 확정된 방이면 TripAlreadySettledError — DB의 «방장만 여행방 수정» 정책과 같은 규칙이다.
    */
   update(tripId: string, input: CreateTripInput): Promise<Trip>
+  /**
+   * 방장만. 여행을 다녀온 것으로 표시한다. 출발일(KST) 전이면 TripNotStartedError.
+   * 이미 마무리한 방이면 처음 시각을 그대로 둔다.
+   */
+  finish(tripId: string): Promise<Trip>
+  /** 방장만. 마무리를 되돌린다. 정산이 확정된 방이면 TripAlreadySettledError. */
+  unfinish(tripId: string): Promise<Trip>
   /**
    * 한 사람을 방에서 뺀다. 본인이 나가는 경우와 방장이 내보내는 경우가 같은
    * 메서드다 — DB가 하는 일이 같고, 갈리는 건 누가 부를 수 있는가뿐이라

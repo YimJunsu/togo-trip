@@ -36,6 +36,8 @@ export const mockSettlementRepo: SettlementRepository = {
     }))
     store.settlements.push(...created)
     trip.settledAt = new Date().toISOString()
+    // settle_trip RPC처럼 확정이 마무리도 찍는다. 먼저 마무리한 시각은 지킨다.
+    trip.finishedAt ??= trip.settledAt
   },
 
   async unsettle(tripId) {
