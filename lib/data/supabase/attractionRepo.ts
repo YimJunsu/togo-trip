@@ -1,3 +1,4 @@
+import { getLDongAreas } from '@/lib/geo/ldongMap'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { createSupabasePublicClient } from '@/lib/supabase/public'
 import { ingestRegions } from '@/lib/tour/ingest'
@@ -27,8 +28,6 @@ type RegionRow = {
   code: string
   name: string
   province: string
-  tour_area_code: number
-  tour_sigungu_code: number | null
   ingested_at: string | null
   attraction_count: number
   restaurant_count: number
@@ -105,6 +104,9 @@ async function readThroughExhausted(): Promise<boolean> {
  * 동시 요청이 겹쳐도 upsert가 멱등이라 락을 두지 않는다 — 최악은 같은 데이터를 두 번 쓰는 것이다.
  */
 async function ingestNow(region: RegionRow): Promise<void> {
+  // 매핑에 없는 지역은 조회할 구역이 없다. 빈 구역으로 돌리면 0건이 «데이터 없음»으로 기록된다.
+  const areas = getLDongAreas(region.code)
+  if (!areas) return
   if (await readThroughExhausted()) return
 
   const admin = createSupabaseAdminClient()
@@ -122,13 +124,7 @@ async function ingestNow(region: RegionRow): Promise<void> {
 
   try {
     const result = await ingestRegions(
-      [
-        {
-          code: region.code,
-          areaCode: region.tour_area_code,
-          sigunguCode: region.tour_sigungu_code,
-        },
-      ],
+      [{ code: region.code, areas }],
       createIngestDeps(READ_THROUGH_BUDGET_MS),
     )
     if (run) {
@@ -175,7 +171,7 @@ async function fetchRegionRow(code: string): Promise<RegionRow | null> {
   const { data, error } = await supabase
     .from('regions')
     .select(
-      'code, name, province, tour_area_code, tour_sigungu_code, ingested_at, attraction_count, restaurant_count',
+      'code, name, province, ingested_at, attraction_count, restaurant_count',
     )
     .eq('code', code)
     .maybeSingle()
@@ -217,7 +213,7 @@ export const supabaseAttractionRepo: AttractionRepository = {
     const { data, error } = await supabase
       .from('regions')
       .select(
-        'code, name, province, tour_area_code, tour_sigungu_code, ingested_at, attraction_count, restaurant_count',
+        'code, name, province, ingested_at, attraction_count, restaurant_count',
       )
       // "적재를 시도했다"가 아니라 "내용이 있다"로 거른다. 둘이 갈라지는 순간
       // (TourAPI가 0건을 준 지역 등) 본문 없는 페이지가 sitemap에 올라간다.

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { getLDongAreas, type LDongArea } from '@/lib/geo/ldongMap'
 import { OVERVIEW_LIMIT } from './ingest.ts'
 
 /**
@@ -12,28 +13,16 @@ export type QueueReason = 'pending' | 'overview' | 'refresh'
 
 export type QueueTarget = {
   code: string
-  areaCode: number
-  sigunguCode: number | null
+  areas: LDongArea[]
   /** 이 지역이 뽑힌 이유. 응답에 담아 큐가 의도대로 도는지 눈으로 볼 수 있게 한다. */
   reason: QueueReason
 }
 
-type RegionRow = {
-  code: string
-  tour_area_code: number
-  tour_sigungu_code: number | null
-}
+type RegionRow = { code: string }
 
-const SELECT = 'code, tour_area_code, tour_sigungu_code'
-
-function toTarget(row: RegionRow, reason: QueueReason): QueueTarget {
-  return {
-    code: row.code,
-    areaCode: row.tour_area_code,
-    sigunguCode: row.tour_sigungu_code,
-    reason,
-  }
-}
+// regions.tour_area_code/tour_sigungu_code는 읽지 않는다 — TourAPI가 더 이상 받지 않는
+// 옛 체계다. 조회 구역은 커밋된 법정동 매핑에서 꺼낸다.
+const SELECT = 'code'
 
 /**
  * cron이 처리할 대상을 우선순위대로 고른다.
@@ -57,7 +46,11 @@ export async function selectQueue(
       if (picked.length >= limit) return
       if (seen.has(row.code)) continue
       seen.add(row.code)
-      picked.push(toTarget(row, reason))
+      // 매핑에 없는 코드는 regions와 korea-sigungu.json이 어긋났다는 뜻이다. 넘기면
+      // 빈 구역으로 0건을 받아 markEmpty가 실패를 «데이터 없음»으로 둔갑시킨다.
+      const areas = getLDongAreas(row.code)
+      if (!areas) continue
+      picked.push({ code: row.code, areas, reason })
     }
   }
 

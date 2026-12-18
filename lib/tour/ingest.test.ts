@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Attraction } from '@/lib/data/types'
+import type { LDongArea } from '@/lib/geo/ldongMap'
 import { TourApiError } from './parse.ts'
 import {
   REGION_BUDGET_MS,
@@ -10,10 +11,12 @@ import {
   type IngestDeps,
 } from './ingest.ts'
 
+const area = (regn: string, signgu: string | null): LDongArea => ({ regn, signgu })
+
 const TARGETS = [
-  { code: '42150', areaCode: 32, sigunguCode: 1 },
-  { code: '42210', areaCode: 32, sigunguCode: 2 },
-  { code: '42230', areaCode: 32, sigunguCode: 3 },
+  { code: '42150', areas: [area('51', '150')] },
+  { code: '42210', areas: [area('51', '210')] },
+  { code: '42230', areas: [area('51', '230')] },
 ]
 
 function attraction(id: string, type: 12 | 39, regionCode: string): Attraction {
@@ -32,25 +35,24 @@ function attraction(id: string, type: 12 | 39, regionCode: string): Attraction {
 /** 호출 기록을 남기는 가짜 DB. */
 function fakeDb() {
   const upserted: Attraction[] = []
-  const marked: {
-    code: string
-    attractions: number
-    restaurants: number
-    overviews: number
-  }[] = []
+  const marked: string[] = []
   const emptied: { code: string; message: string }[] = []
+  const pruned: { code: string; keep: string[] }[] = []
   const db: IngestDb = {
+    async pruneRegion(code, keep) {
+      pruned.push({ code, keep })
+    },
     async upsertAttractions(rows) {
       upserted.push(...rows)
     },
-    async markIngested(code, counts) {
-      marked.push({ code, ...counts })
+    async markIngested(code) {
+      marked.push(code)
     },
     async markEmpty(code, message) {
       emptied.push({ code, message })
     },
   }
-  return { db, upserted, marked, emptied }
+  return { db, upserted, marked, emptied, pruned }
 }
 
 /** 시각을 손으로 돌리는 시계. 시군구를 하나 끝낼 때마다 step만큼 흐른다. */
@@ -64,7 +66,9 @@ function fakeClock(step: number) {
   }
 }
 
-function deps(overrides: Partial<IngestDeps> & { onRegion?: () => void }): IngestDeps {
+function deps(
+  overrides: Partial<IngestDeps> & { onRegion?: () => void },
+): IngestDeps {
   const { db } = fakeDb()
   return {
     client: {
@@ -97,13 +101,6 @@ test('대상 시군구를 전부 처리한다', async () => {
   assert.equal(marked.length, 3)
 })
 
-test('관광지 건수와 음식점 건수를 따로 센다', async () => {
-  const { db, marked } = fakeDb()
-  await ingestRegions([TARGETS[0]], { ...deps({}), db })
-
-  assert.deepEqual(marked[0], { code: '42150', attractions: 1, restaurants: 1, overviews: 1 })
-})
-
 test('관광지에만 overview를 채운다 — 음식점은 detailCommon을 부르지 않는다', async () => {
   const { db, upserted } = fakeDb()
   let overviewCalls = 0
@@ -122,7 +119,10 @@ test('관광지에만 overview를 채운다 — 음식점은 detailCommon을 부
   })
 
   assert.equal(overviewCalls, 1)
-  assert.equal(upserted.find((a) => a.contentTypeId === 12)?.overview, '조선 왕조 제일의 법궁.')
+  assert.equal(
+    upserted.find((a) => a.contentTypeId === 12)?.overview,
+    '조선 왕조 제일의 법궁.',
+  )
   assert.equal(upserted.find((a) => a.contentTypeId === 39)?.overview, null)
 })
 
@@ -158,7 +158,8 @@ test('실패한 지역은 사유를 남긴다 — 구조적 버그와 일시적 
     db,
     client: {
       async listByArea(_area, type, regionCode) {
-        if (regionCode === '42210') throw new Error('column "titel" does not exist')
+        if (regionCode === '42210')
+          throw new Error('column "titel" does not exist')
         return [attraction(`${regionCode}-${type}`, type, regionCode)]
       },
       async getOverview() {
@@ -183,7 +184,11 @@ test('예산이 모자라 건너뛴 지역은 실패가 아니다', async () => 
   })
 
   assert.ok(result.skipped.length > 0, '건너뛴 지역이 없다')
-  assert.deepEqual(result.failures, [], '예산 초과는 failures에 들어가면 안 된다')
+  assert.deepEqual(
+    result.failures,
+    [],
+    '예산 초과는 failures에 들어가면 안 된다',
+  )
 })
 
 test('시간 예산을 넘으면 남은 지역을 미처리로 남긴다', async () => {
@@ -256,22 +261,19 @@ test('대상이 없으면 아무것도 하지 않는다', async () => {
   assert.equal(upserted.length, 0)
 })
 
-test('같은 TourAPI 지역을 공유하는 시군구는 한 번만 호출하고 결과를 전부에 쓴다', async () => {
+test('구역이 여럿인 시군구는 구역마다 받아 한 시군구로 합친다', async () => {
   const { db, upserted, marked } = fakeDb()
-  let listCalls = 0
+  const asked: string[] = []
   const result = await ingestRegions(
-    [
-      { code: '31011', areaCode: 31, sigunguCode: 13 },
-      { code: '31012', areaCode: 31, sigunguCode: 13 },
-      { code: '31013', areaCode: 31, sigunguCode: 13 },
-    ],
+    // 화성시: 법정동 체계는 구로 쪼개 주고, 상위 시 코드는 0건이거나 일부만 준다.
+    [{ code: '31240', areas: [area('41', '591'), area('41', '597')] }],
     {
       ...deps({}),
       db,
       client: {
-        async listByArea(_area, type, regionCode) {
-          listCalls += 1
-          return [attraction(`${regionCode}-${type}`, type, regionCode)]
+        async listByArea(a, type, regionCode) {
+          asked.push(`${a.signgu}/${type}`)
+          return [attraction(`${a.signgu}-${type}`, type, regionCode)]
         },
         async getOverview() {
           return null
@@ -280,37 +282,25 @@ test('같은 TourAPI 지역을 공유하는 시군구는 한 번만 호출하고
     },
   )
 
-  // 관광지 목록 1 + 음식점 목록 1 = 2콜. 시군구 수와 무관하다.
-  assert.equal(listCalls, 2)
-  assert.deepEqual(result.processed, ['31011', '31012', '31013'])
-  // 관광지 1 + 맛집 1 을 시군구 3개에 복제 = 6행
-  assert.equal(upserted.length, 6)
-  assert.deepEqual([...new Set(upserted.map((a) => a.regionCode))].sort(), [
-    '31011',
-    '31012',
-    '31013',
-  ])
-  // 건수는 코드마다 같아야 한다 — 복제분을 그대로 세면 3배가 된다.
-  assert.deepEqual(marked, [
-    { code: '31011', attractions: 1, restaurants: 1, overviews: 0 },
-    { code: '31012', attractions: 1, restaurants: 1, overviews: 0 },
-    { code: '31013', attractions: 1, restaurants: 1, overviews: 0 },
-  ])
+  assert.deepEqual(asked.sort(), ['591/12', '591/39', '597/12', '597/39'])
+  assert.deepEqual(result.processed, ['31240'])
+  // 두 구역 × (관광지 1 + 맛집 1) = 4행, 전부 이 시군구 코드로.
+  assert.equal(upserted.length, 4)
+  assert.deepEqual([...new Set(upserted.map((r) => r.regionCode))], ['31240'])
+  assert.deepEqual(marked, ['31240'])
 })
 
-test('그룹이 실패하면 소속 시군구 전부가 사유와 함께 남는다', async () => {
-  const { db, marked } = fakeDb()
-  const result = await ingestRegions(
-    [
-      { code: '31011', areaCode: 31, sigunguCode: 13 },
-      { code: '31012', areaCode: 31, sigunguCode: 13 },
-    ],
+test('구역 경계에 걸친 장소는 한 번만 넣는다 — 같은 키가 두 번이면 upsert가 배치째 거부된다', async () => {
+  const { db, upserted } = fakeDb()
+  await ingestRegions(
+    [{ code: '23010', areas: [area('28', '125'), area('28', '155')] }],
     {
       ...deps({}),
       db,
       client: {
-        async listByArea() {
-          throw new Error('수원 그룹 실패')
+        async listByArea(_a, type, regionCode) {
+          // 두 구역이 같은 장소를 함께 준다.
+          return [attraction(`shared-${type}`, type, regionCode)]
         },
         async getOverview() {
           return null
@@ -319,15 +309,10 @@ test('그룹이 실패하면 소속 시군구 전부가 사유와 함께 남는�
     },
   )
 
-  assert.deepEqual(result.skipped, ['31011', '31012'])
-  assert.deepEqual(result.failures, [
-    { code: '31011', message: '수원 그룹 실패' },
-    { code: '31012', message: '수원 그룹 실패' },
-  ])
-  assert.equal(marked.length, 0)
+  assert.deepEqual(upserted.map((r) => r.contentId).sort(), ['shared-12', 'shared-39'])
 })
 
-test('그룹 중간에 markIngested가 실패해도 성공한 코드는 실패로 되돌리지 않는다', async () => {
+test('markIngested가 실패한 시군구만 미처리로 남고 나머지는 처리된다', async () => {
   const upserted: Attraction[] = []
   const marked: string[] = []
   const db: IngestDb = {
@@ -335,39 +320,19 @@ test('그룹 중간에 markIngested가 실패해도 성공한 코드는 실패�
       upserted.push(...rows)
     },
     async markIngested(code) {
-      // 두 번째 코드에서만 터진다.
-      if (code === '31012') throw new Error('regions 갱신 실패(31012)')
+      if (code === '42210') throw new Error('regions 갱신 실패(42210)')
       marked.push(code)
     },
     async markEmpty() {},
+    async pruneRegion() {},
   }
 
-  const result = await ingestRegions(
-    [
-      { code: '31011', areaCode: 31, sigunguCode: 13 },
-      { code: '31012', areaCode: 31, sigunguCode: 13 },
-      { code: '31013', areaCode: 31, sigunguCode: 13 },
-    ],
-    {
-      ...deps({}),
-      db,
-      client: {
-        async listByArea(_area, type, regionCode) {
-          return [attraction(`${regionCode}-${type}`, type, regionCode)]
-        },
-        async getOverview() {
-          return null
-        },
-      },
-    },
-  )
+  const result = await ingestRegions(TARGETS, { ...deps({}), db })
 
-  // 성공한 둘은 processed에만, 실패한 하나는 skipped에만 있어야 한다.
-  assert.deepEqual(result.processed, ['31011', '31013'])
-  assert.deepEqual(result.skipped, ['31012'])
-  assert.deepEqual(marked, ['31011', '31013'])
-  assert.equal(result.failures.length, 1)
-  assert.equal(result.failures[0].code, '31012')
+  assert.deepEqual(result.processed, ['42150', '42230'])
+  assert.deepEqual(result.skipped, ['42210'])
+  assert.deepEqual(marked, ['42150', '42230'])
+  assert.deepEqual(result.failures, [{ code: '42210', message: 'regions 갱신 실패(42210)' }])
 
   // 같은 코드가 양쪽에 들어가면 이력이 거짓말을 한다.
   const both = result.processed.filter((c) => result.skipped.includes(c))
@@ -433,30 +398,28 @@ test('0건 지역은 확인 흔적을 남긴다 — 안 남기면 큐 맨 앞에
   assert.deepEqual(result.failures, [])
 })
 
-test('그룹이 0건이면 소속 시군구 전부에 흔적을 남긴다', async () => {
-  const { db, emptied } = fakeDb()
-  const result = await ingestRegions(
-    [
-      { code: '31011', areaCode: 31, sigunguCode: 13 },
-      { code: '31012', areaCode: 31, sigunguCode: 13 },
-    ],
-    {
-      ...deps({}),
-      db,
-      client: {
-        async listByArea() {
-          return []
-        },
-        async getOverview() {
-          return null
-        },
+test('정상 응답이면 이번에 받은 장소만 남기고 나머지를 정리한다', async () => {
+  const { db, pruned } = fakeDb()
+  await ingestRegions([TARGETS[0]], { ...deps({}), db })
+
+  assert.deepEqual(pruned, [{ code: '42150', keep: ['42150-12', '42150-39'] }])
+})
+
+test('관광지가 0건인 응답으로는 정리하지 않는다 — 덜 준 날 멀쩡한 목록이 지워진다', async () => {
+  const { db, pruned, upserted } = fakeDb()
+  await ingestRegions([TARGETS[0]], {
+    ...deps({}),
+    db,
+    client: {
+      async listByArea(_a, type, regionCode) {
+        return type === 39 ? [attraction(`${regionCode}-39`, 39, regionCode)] : []
+      },
+      async getOverview() {
+        return null
       },
     },
-  )
+  })
 
-  assert.deepEqual(result.empty, ['31011', '31012'])
-  assert.deepEqual(
-    emptied.map((e) => e.code),
-    ['31011', '31012'],
-  )
+  assert.equal(upserted.length, 1)
+  assert.deepEqual(pruned, [])
 })

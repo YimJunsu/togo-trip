@@ -1,8 +1,8 @@
 // 이 파일은 ingest.test.ts가 직접 로드한다. @/ 는 타입으로만, 상대 경로는 .ts 확장자로.
 // 실 의존성 조립은 ingestDeps.ts에 있다 — 여기서 값으로 끌어오면 pnpm test가 깨진다.
 import type { Attraction } from '@/lib/data/types'
+import type { LDongArea } from '@/lib/geo/ldongMap'
 import type { TourClient } from './client.ts'
-import { groupTargets, type IngestGroup } from './group.ts'
 import { TourApiError } from './parse.ts'
 
 /** 시군구 하나를 처리하는 데 잡는 예상 시간. 남은 예산이 이보다 적으면 멈춘다. */
@@ -16,17 +16,31 @@ export const OVERVIEW_LIMIT = 5
 
 export type IngestTarget = {
   code: string
-  areaCode: number
-  sigunguCode: number | null
+  /**
+   * 이 시군구를 이루는 법정동 구역. 대개 하나다. 여럿이면 구역마다 받아 합친다
+   * (`lib/geo/ldongMap.ts`). 호출부가 `getLDongAreas`로 채운다 — 매핑을 값으로
+   * 여기서 끌어오지 않는 건 테스트가 구역을 손으로 정하기 위해서다.
+   */
+  areas: LDongArea[]
 }
 
 /** 쓰기 경로. 테스트에서 가짜로 갈아끼운다. */
 export interface IngestDb {
   upsertAttractions(rows: Attraction[]): Promise<void>
-  markIngested(
-    code: string,
-    counts: { attractions: number; restaurants: number; overviews: number },
-  ): Promise<void>
+  /**
+   * 적재 완료를 찍고 건수를 다시 센다. 건수는 이번 응답이 아니라 **표에 실제로 있는 행**으로
+   * 센다 — upsert는 지우지 않으므로 화면은 지난 적재분까지 다 보여 주는데, 예전처럼 이번
+   * 응답으로 세면 TourAPI가 덜 준 날 관광지가 멀쩡히 보이는 지역이 0건으로 기록된다.
+   * 실제로 2026-11~12월 TourAPI가 areaCode 조회에 0~2건만 주자 12개 지역이 그렇게
+   * noindex로 떨어지고 sitemap에서 빠졌다(서치콘솔 «NOINDEX 태그에 의해 제외됨»).
+   */
+  markIngested(code: string): Promise<void>
+  /**
+   * 이 시군구 행 중 `keep`에 없는 것을 지운다. upsert는 지우지 않으므로, 이게 없으면
+   * TourAPI 목록에서 빠진 장소와 옛 체계의 잔재(통합시 구들이 시 전체 목록을 나눠 갖던
+   * 행, 죽은 areaCode 조회가 섞어 준 엉뚱한 지역 행)가 영원히 남는다.
+   */
+  pruneRegion(code: string, keep: string[]): Promise<void>
   /**
    * TourAPI가 0건을 준 지역. 적재 완료로 표시하지 않되 "확인은 했다"는 흔적은
    * 남겨야 한다 — 안 남기면 이 지역이 큐 맨 앞에 영원히 눌러앉는다.
@@ -86,24 +100,23 @@ export async function ingestRegions(
   let upserted = 0
   let limitExceeded = false
 
-  const groups = groupTargets(targets)
-
-  for (const [index, group] of groups.entries()) {
+  for (const [index, target] of targets.entries()) {
+    const { code } = target
     if (limitExceeded) {
-      skipped.push(...group.codes)
+      skipped.push(code)
       continue
     }
 
     // 첫 건은 무조건 시도한다 — 예산이 빠듯하다고 아무것도 안 하면 진도가 안 나간다.
     const elapsed = now() - startedAt
     if (index > 0 && budgetMs - elapsed < REGION_BUDGET_MS) {
-      skipped.push(...group.codes)
+      skipped.push(code)
       continue
     }
 
     let rows: Attraction[]
     try {
-      rows = await ingestGroup(group, client)
+      rows = await ingestRegion(target, client)
 
       // 0건이면 적재 완료로 표시하지 않는다. ingested_at을 찍으면 본문 없는
       // 페이지가 sitemap에 올라간다.
@@ -112,10 +125,8 @@ export async function ingestRegions(
       // 이 지역이 큐 맨 앞에 영원히 눌러앉아 매일 같은 0건을 다시 받고, 그런
       // 지역이 BATCH만큼 쌓이면 2·3순위가 영영 실행되지 않아 갱신이 통째로 멈춘다.
       if (rows.length === 0) {
-        for (const code of group.codes) {
-          await db.markEmpty(code, 'TourAPI 0건')
-          empty.push(code)
-        }
+        await db.markEmpty(code, 'TourAPI 0건')
+        empty.push(code)
         continue
       }
 
@@ -123,40 +134,32 @@ export async function ingestRegions(
       // 쓰기가 끝난 시점에 센다. 아래 markIngested가 실패해도 이미 들어간 행은
       // 남아 있으므로, 여기서 세지 않으면 실제보다 적게 보고하게 된다.
       upserted += rows.length
-    } catch (error) {
-      // 그룹 전체가 실패했다. 소속 시군구 전부가 미처리로 남아 다음 실행 대상이 된다.
-      const message = error instanceof Error ? error.message : String(error)
-      for (const code of group.codes) {
-        skipped.push(code)
-        // 사유를 남기지 않으면 구조적 버그와 일시적 장애가 구분되지 않는다.
-        failures.push({ code, message })
+
+      // 관광지가 한 건도 없는 응답으로는 정리하지 않는다. 옛 areaCode 조회가 죽어 가던
+      // 때 응답이 맛집 1~2건뿐이었다 — 그런 응답을 기준으로 지우면 멀쩡한 목록이 날아간다.
+      if (rows.some((r) => r.contentTypeId === 12)) {
+        await db.pruneRegion(
+          code,
+          rows.map((r) => r.contentId),
+        )
       }
+    } catch (error) {
+      // 사유를 남기지 않으면 구조적 버그와 일시적 장애가 구분되지 않는다.
+      skipped.push(code)
+      failures.push({ code, message: error instanceof Error ? error.message : String(error) })
       if (error instanceof TourApiError && error.limitExceeded) {
         limitExceeded = true
       }
       continue
     }
 
-    // 한 번 받은 결과를 그룹의 모든 시군구에 쓴다. 건수는 코드마다 같으므로
-    // 복제분을 코드 수로 나눠 원래 건수를 되돌린다.
-    const perCode = group.codes.length
-    const attractions = rows.filter((r) => r.contentTypeId === 12).length / perCode
-    const restaurants = rows.filter((r) => r.contentTypeId === 39).length / perCode
-    const overviews = rows.filter((r) => r.overview !== null).length / perCode
-
-    // 코드마다 따로 잡는다. 하나가 실패했다고 이미 성공한 코드를 실패로 되돌리면
-    // processed와 skipped에 같은 코드가 함께 들어가 이력이 거짓말을 한다.
-    for (const code of group.codes) {
-      try {
-        await db.markIngested(code, { attractions, restaurants, overviews })
-        processed.push(code)
-      } catch (error) {
-        skipped.push(code)
-        failures.push({
-          code,
-          message: error instanceof Error ? error.message : String(error),
-        })
-      }
+    // 쓰기와 따로 잡는다. upsert는 이미 성공했으므로 upserted를 되돌리지 않는다.
+    try {
+      await db.markIngested(code)
+      processed.push(code)
+    } catch (error) {
+      skipped.push(code)
+      failures.push({ code, message: error instanceof Error ? error.message : String(error) })
     }
   }
 
@@ -164,21 +167,24 @@ export async function ingestRegions(
 }
 
 /**
- * 한 그룹당 API 콜: 관광지 목록 1 + 음식점 목록 1 + overview 5 = 7콜.
- * 그룹에 시군구가 여럿이면 같은 결과를 코드별로 복제해 각자 행을 갖게 한다 —
- * attractions 기본키가 (content_id, region_code)라 서로 덮어쓰지 않는다.
+ * 시군구 하나의 API 콜: 구역마다 (관광지 목록 1 + 음식점 목록 1) + overview 5.
+ * 구역이 여럿이면(부천·화성 등) 목록을 이어 붙인다. 구역 경계에 걸친 장소가 양쪽에
+ * 나오면 한 번만 남긴다 — 같은 배치에 같은 키가 두 번 들어가면 upsert가 통째로 거부된다.
  */
-async function ingestGroup(
-  group: IngestGroup,
-  client: TourClient,
-): Promise<Attraction[]> {
-  const area = { areaCode: group.areaCode, sigunguCode: group.sigunguCode }
-  const primary = group.codes[0]
-
-  const [spots, restaurants] = await Promise.all([
-    client.listByArea(area, 12, primary),
-    client.listByArea(area, 39, primary),
-  ])
+async function ingestRegion(target: IngestTarget, client: TourClient): Promise<Attraction[]> {
+  const lists = await Promise.all(
+    target.areas.map((area) =>
+      Promise.all([
+        client.listByArea(area, 12, target.code),
+        client.listByArea(area, 39, target.code),
+      ]),
+    ),
+  )
+  const unique = (rows: Attraction[]) => [
+    ...new Map(rows.map((r) => [r.contentId, r] as const)).values(),
+  ]
+  const spots = unique(lists.flatMap(([s]) => s))
+  const restaurants = unique(lists.flatMap(([, r]) => r))
 
   // overview는 지역 페이지 본문의 재료다. 건별 호출이라 관광지 상위 N건만 채운다.
   const withOverview = await Promise.all(
@@ -188,12 +194,5 @@ async function ingestGroup(
     })),
   )
 
-  const fetched = [...withOverview, ...spots.slice(OVERVIEW_LIMIT), ...restaurants]
-
-  // 그룹에 코드가 하나면 복제할 것이 없다.
-  if (group.codes.length === 1) return fetched
-
-  return group.codes.flatMap((code) =>
-    fetched.map((row) => ({ ...row, regionCode: code })),
-  )
+  return [...withOverview, ...spots.slice(OVERVIEW_LIMIT), ...restaurants]
 }

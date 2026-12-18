@@ -62,11 +62,7 @@ export async function GET(request: Request) {
 
   try {
     const result = await ingestRegions(
-      targets.map((t) => ({
-        code: t.code,
-        areaCode: t.areaCode,
-        sigunguCode: t.sigunguCode,
-      })),
+      targets.map((t) => ({ code: t.code, areas: t.areas })),
       createIngestDeps(BUDGET_MS),
     )
 

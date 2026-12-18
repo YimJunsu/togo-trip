@@ -37,7 +37,44 @@ export function createIngestDb(admin: SupabaseClient): IngestDb {
       if (error) throw new Error(`attractions upsert 실패: ${error.message}`)
     },
 
-    async markIngested(code, counts) {
+    async pruneRegion(code, keep) {
+      // content_id는 TourAPI의 숫자 문자열이다. in 목록에 그대로 넣어도 깨지지 않지만,
+      // 형식이 바뀌어 쉼표·괄호가 섞이면 필터가 엉뚱하게 풀려 전부 지울 수 있다. 막는다.
+      if (keep.length === 0 || keep.some((id) => !/^\d+$/.test(id))) {
+        throw new Error(`정리 대상 id 형식 이상(${code}) — 지우지 않는다`)
+      }
+      const { error } = await admin
+        .from('attractions')
+        .delete()
+        .eq('region_code', code)
+        .not('content_id', 'in', `(${keep.join(',')})`)
+      if (error) throw new Error(`attractions 정리 실패(${code}): ${error.message}`)
+    },
+
+    async markIngested(code) {
+      // 이번 응답이 아니라 표에 남은 행을 센다 — 이유는 IngestDb.markIngested 주석.
+      const base = () =>
+        admin
+          .from('attractions')
+          .select('content_id', { count: 'exact', head: true })
+          .eq('region_code', code)
+      const count = async (
+        narrow: (q: ReturnType<typeof base>) => ReturnType<typeof base>,
+      ) => {
+        const { count: n, error } = await narrow(base())
+        if (error)
+          throw new Error(
+            `attractions 건수 조회 실패(${code}): ${error.message}`,
+          )
+        return n ?? 0
+      }
+
+      const [attractions, restaurants, overviews] = await Promise.all([
+        count((q) => q.eq('content_type_id', 12)),
+        count((q) => q.eq('content_type_id', 39)),
+        count((q) => q.eq('has_overview', true)),
+      ])
+
       const nowIso = new Date().toISOString()
       const { error } = await admin
         .from('regions')
@@ -46,10 +83,10 @@ export function createIngestDb(admin: SupabaseClient): IngestDb {
           // 갱신 주기 계산의 기준. 최초 적재와 재적재를 구분하지 않고 매번 찍는다 —
           // cron 3순위가 "가장 오래 안 건드린 지역"을 고르는 데 쓴다.
           refreshed_at: nowIso,
-          attraction_count: counts.attractions,
-          restaurant_count: counts.restaurants,
+          attraction_count: attractions,
+          restaurant_count: restaurants,
           // cron 2순위가 이 값만 보고 overview 부족한 지역을 고른다.
-          overview_count: counts.overviews,
+          overview_count: overviews,
           // 성공했으므로 실패 이력을 지운다.
           attempt_count: 0,
           last_error: null,
@@ -79,7 +116,8 @@ export function createIngestDb(admin: SupabaseClient): IngestDb {
           last_error: message,
         })
         .eq('code', code)
-      if (error) throw new Error(`regions 0건 기록 실패(${code}): ${error.message}`)
+      if (error)
+        throw new Error(`regions 0건 기록 실패(${code}): ${error.message}`)
     },
   }
 }

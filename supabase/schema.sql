@@ -1241,6 +1241,9 @@ create table if not exists public.regions (
   code               text primary key,          -- korea-sigungu.json의 5자리
   name               text not null,
   province           text not null,
+  -- 옛 TourAPI 지역코드. 2026-11경 TourAPI가 이 체계 조회를 끊어(0건) 앱은 더 이상 읽지 않는다.
+  -- 조회 구역은 커밋된 법정동 매핑(lib/geo/ldong-map.json)에서 꺼낸다. seed가 아직 채우므로
+  -- 남겨 두고, 지울 땐 seed 스크립트와 함께 지운다.
   tour_area_code     int  not null,
   tour_sigungu_code  int,                       -- 세종은 null
   priority           int  not null default 999, -- 적재 순서. 낮을수록 먼저
